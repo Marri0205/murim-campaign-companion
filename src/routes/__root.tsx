@@ -76,7 +76,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 const DESCRIPTION =
-  "A multiplayer tabletop RPG companion: character sheets, cultivation realms, shadow armies, dice and live campaign rooms.";
+  "A multiplayer tabletop RPG companion in the style of D&D 5e: Murim, One Piece, Dragon Ball and Transformers games, dice and live campaign rooms.";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -86,9 +86,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Murim: King of Assassins" },
+      { title: "DND Plus" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Murim: King of Assassins" },
+      { property: "og:title", content: "DND Plus" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

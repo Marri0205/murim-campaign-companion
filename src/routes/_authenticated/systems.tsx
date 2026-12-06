@@ -7,23 +7,27 @@ import { toast } from "sonner";
 
 import { EmptyNote, Panel, RouteError, RouteNotFound } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
+import { usePaddleCheckout } from "@/hooks/use-paddle-checkout";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { redeemAdminCode } from "@/lib/admin.functions";
-import { isAdminQuery, systemsQuery } from "@/lib/data";
+import { isAdminQuery, ruleSetUnlockQuery, systemsQuery } from "@/lib/data";
+import { RULE_SET_UNLOCK_PRICE, canCreateRuleSets } from "@/lib/game";
 
 export const Route = createFileRoute("/_authenticated/systems")({
   head: () => ({
     meta: [
-      { title: "Rule sets — Murim: King of Assassins" },
+      { title: "Rule sets — DND Plus" },
       { name: "description", content: "Custom rule sets for your own style of game." },
-      { property: "og:title", content: "Rule sets — Murim: King of Assassins" },
+      { property: "og:title", content: "Rule sets — DND Plus" },
       { property: "og:description", content: "Custom rule sets for your own style of game." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { checkout?: string } =>
+    typeof search["checkout"] === "string" ? { checkout: search["checkout"] } : {},
   loader: ({ context }) => context.queryClient.ensureQueryData(systemsQuery()),
   component: SystemsPage,
   errorComponent: RouteError,
@@ -43,6 +47,23 @@ function SystemsPage() {
   const { data: systems } = useSuspenseQuery(systemsQuery());
   const admin = useQuery(isAdminQuery(user.id));
   const redeem = useServerFn(redeemAdminCode);
+  const { checkout } = Route.useSearch();
+  const justPaid = checkout === "success";
+  // After paying, the purchase arrives a moment later: keep checking until it shows.
+  const unlock = useQuery({
+    ...ruleSetUnlockQuery(user.id),
+    refetchInterval: (q) => (justPaid && !q.state.data ? 2500 : false),
+  });
+  const { openCheckout, loading } = usePaddleCheckout();
+  const canCreate = canCreateRuleSets({ isAdmin: admin.data === true, hasPaid: unlock.data === true });
+
+  const buy = () =>
+    openCheckout({
+      priceId: RULE_SET_UNLOCK_PRICE,
+      userId: user.id,
+      email: user.email,
+      successPath: "/systems?checkout=success",
+    }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Checkout could not open."));
 
   const create = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -91,13 +112,14 @@ function SystemsPage() {
       <div>
         <h1 className="text-2xl text-gilded sm:text-3xl">Rule sets</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Build your own style of game — pirates, robots, anything — with its own stats, bars and ranks. Any player can
-          make characters with a rule set once it exists.
+          Make your own universe with its own stats, bars and ranks. A rule set you create is private: only you and
+          the players in your campaigns can see it and make characters with it. The built-in games below are free for
+          everyone.
         </p>
       </div>
 
-      {admin.data ? (
-        <Panel title="Create a rule set" hanzi="創">
+      {canCreate ? (
+        <Panel title="Create your own rule set" hanzi="創">
           <form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm">
               Name
@@ -129,11 +151,20 @@ function SystemsPage() {
           </form>
         </Panel>
       ) : (
-        <Panel title="Unlock rule-set creation" hanzi="鎖">
+        <Panel title="Create your own rule sets" hanzi="鎖">
           <p className="text-sm">
-            Creating your own rule sets is a paid extra: <span className="text-gold">$9.99 once</span>, unlimited rule
-            sets. Online payment is not open yet.
+            Creating your own universe is a paid extra: <span className="text-gold">$9.99, paid once</span>. After
+            that you can create as many rule sets as you like, forever, for use in your own campaigns.
           </p>
+          {justPaid ? (
+            <p className="mt-3 text-sm text-gold" role="status">
+              Thank you! Confirming your payment…
+            </p>
+          ) : (
+            <Button className="mt-3" onClick={() => void buy()} disabled={loading}>
+              Unlock for $9.99
+            </Button>
+          )}
           <form onSubmit={enterCode} className="mt-4 grid max-w-md grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border pt-4">
             <input name="code" type="password" required aria-label="Admin code" placeholder="Admin code" autoComplete="off" className="field" />
             <Button type="submit" variant="secondary">
@@ -144,7 +175,7 @@ function SystemsPage() {
         </Panel>
       )}
 
-      {systems.length === 0 ? <EmptyNote>No custom rule sets exist yet.</EmptyNote> : null}
+      {systems.every((s) => s.is_builtin) ? <EmptyNote>You have no rule sets of your own yet.</EmptyNote> : null}
       <ul className="grid gap-4 sm:grid-cols-2">
         {systems.map((s) => (
           <li key={s.id} className="panel p-4">
@@ -153,7 +184,9 @@ function SystemsPage() {
                 <h2 className="truncate text-lg">{s.name}</h2>
                 {s.description ? <p className="text-sm text-muted-foreground">{s.description}</p> : null}
               </div>
-              {s.owner_id === user.id ? (
+              {s.is_builtin ? (
+                <span className="rounded-sm border border-border px-2 py-0.5 text-xs text-gold">Built-in</span>
+              ) : s.owner_id === user.id ? (
                 <Button
                   size="icon"
                   variant="ghost"

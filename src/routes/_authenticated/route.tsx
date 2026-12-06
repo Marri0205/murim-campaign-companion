@@ -3,6 +3,7 @@ import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/
 import { LogOut } from "lucide-react";
 
 import { Seal } from "@/components/murim/brand";
+import { PaymentTestModeBanner } from "@/components/payment-test-banner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -36,12 +37,13 @@ function AuthenticatedLayout() {
 
   return (
     <div className="min-h-screen">
+      <PaymentTestModeBanner />
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
         <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
-            <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Murim: King of Assassins home">
+            <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="DND Plus home">
               <Seal className="size-8 text-xl" />
-              <span className="hidden font-display text-sm text-gilded md:inline">Murim: King of Assassins</span>
+              <span className="hidden font-display text-sm text-gilded md:inline">DND Plus</span>
             </Link>
             <nav className="flex min-w-0 items-center gap-1" aria-label="Main">
               {NAV.map((n) => (

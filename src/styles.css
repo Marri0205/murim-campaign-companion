@@ -213,3 +213,75 @@
 @media (prefers-reduced-motion: reduce) {
   .shadow-wisps::before, .animate-die-pop { animation: none; }
 }
+
+/* Each built-in game repaints the same tokens; set by useGameTheme on <html data-game>. */
+:root[data-game="onepiece"] {
+  --background: oklch(0.13 0.035 245);
+  --card: oklch(0.18 0.045 245);
+  --popover: oklch(0.16 0.045 245);
+  --primary: oklch(0.56 0.21 27);
+  --secondary: oklch(0.27 0.07 240);
+  --muted: oklch(0.22 0.04 245);
+  --accent: oklch(0.3 0.08 235);
+  --border: oklch(0.86 0.15 92 / 20%);
+  --input: oklch(0.86 0.15 92 / 28%);
+  --ring: oklch(0.86 0.15 92);
+  --gold: oklch(0.86 0.15 92);
+  --crimson: oklch(0.6 0.22 27);
+  --violet: oklch(0.62 0.14 230);
+  --ki: oklch(0.66 0.14 225);
+  --gradient-gold: linear-gradient(180deg, oklch(0.93 0.12 98), oklch(0.78 0.16 80));
+}
+:root[data-game="dragonball"] {
+  --background: oklch(0.13 0.03 265);
+  --card: oklch(0.18 0.04 265);
+  --popover: oklch(0.16 0.04 265);
+  --primary: oklch(0.66 0.19 48);
+  --primary-foreground: oklch(0.14 0.03 265);
+  --secondary: oklch(0.28 0.09 262);
+  --muted: oklch(0.22 0.04 265);
+  --accent: oklch(0.32 0.11 262);
+  --border: oklch(0.86 0.16 95 / 20%);
+  --input: oklch(0.86 0.16 95 / 28%);
+  --ring: oklch(0.86 0.16 95);
+  --gold: oklch(0.87 0.16 95);
+  --crimson: oklch(0.7 0.19 48);
+  --violet: oklch(0.58 0.17 258);
+  --ki: oklch(0.78 0.15 205);
+  --gradient-gold: linear-gradient(180deg, oklch(0.93 0.14 100), oklch(0.74 0.18 60));
+}
+:root[data-game="transformers"] {
+  --background: oklch(0.13 0.012 250);
+  --card: oklch(0.19 0.015 250);
+  --popover: oklch(0.17 0.015 250);
+  --primary: oklch(0.52 0.2 27);
+  --secondary: oklch(0.28 0.03 250);
+  --muted: oklch(0.23 0.015 250);
+  --accent: oklch(0.31 0.05 255);
+  --border: oklch(0.82 0.04 230 / 22%);
+  --input: oklch(0.82 0.04 230 / 30%);
+  --ring: oklch(0.82 0.06 225);
+  --gold: oklch(0.84 0.05 225);
+  --crimson: oklch(0.58 0.21 27);
+  --violet: oklch(0.52 0.19 300);
+  --ki: oklch(0.72 0.17 330);
+  --radius: 0.125rem;
+  --gradient-gold: linear-gradient(180deg, oklch(0.95 0.02 230), oklch(0.68 0.05 235));
+}
+:root[data-game="dnd5e"] {
+  --background: oklch(0.13 0.015 45);
+  --card: oklch(0.18 0.02 45);
+  --popover: oklch(0.16 0.02 45);
+  --primary: oklch(0.47 0.19 27);
+  --secondary: oklch(0.26 0.03 50);
+  --muted: oklch(0.22 0.02 45);
+  --accent: oklch(0.29 0.04 50);
+  --border: oklch(0.85 0.06 85 / 20%);
+  --input: oklch(0.85 0.06 85 / 28%);
+  --ring: oklch(0.85 0.06 85);
+  --gold: oklch(0.86 0.06 85);
+  --crimson: oklch(0.55 0.2 27);
+  --violet: oklch(0.5 0.1 155);
+  --ki: oklch(0.6 0.13 250);
+  --gradient-gold: linear-gradient(180deg, oklch(0.94 0.04 88), oklch(0.76 0.08 75));
+}

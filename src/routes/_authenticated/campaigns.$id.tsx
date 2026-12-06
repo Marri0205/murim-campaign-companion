@@ -16,9 +16,9 @@ import { campaignCharactersQuery, campaignQuery, myCharactersQuery, rollsQuery, 
 export const Route = createFileRoute("/_authenticated/campaigns/$id")({
   head: () => ({
     meta: [
-      { title: "Campaign room — Murim: King of Assassins" },
+      { title: "Campaign room — DND Plus" },
       { name: "description", content: "Campaign room." },
-      { property: "og:title", content: "Campaign room — Murim: King of Assassins" },
+      { property: "og:title", content: "Campaign room — DND Plus" },
       { property: "og:description", content: "Campaign room." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

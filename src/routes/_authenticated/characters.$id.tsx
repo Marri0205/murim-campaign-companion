@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
+import { useGameTheme } from "@/hooks/use-game-theme";
+import { useSystems } from "@/hooks/use-systems";
 import { useCharacterRealtime } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,9 +28,9 @@ import { campaignsQuery, characterQuery } from "@/lib/data";
 export const Route = createFileRoute("/_authenticated/characters/$id")({
   head: () => ({
     meta: [
-      { title: "Character sheet — Murim: King of Assassins" },
+      { title: "Character sheet — DND Plus" },
       { name: "description", content: "Character sheet." },
-      { property: "og:title", content: "Character sheet — Murim: King of Assassins" },
+      { property: "og:title", content: "Character sheet — DND Plus" },
       { property: "og:description", content: "Character sheet." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -50,6 +52,8 @@ function CharacterPage() {
   const campaigns = useQuery(campaignsQuery());
   const save = useCharacterUpdate(character);
   useCharacterRealtime(id);
+  const systems = useSystems();
+  useGameTheme(systems?.find((s) => s.id === character.system_id)?.theme);
 
   const isOwner = character.owner_id === user.id;
   const campaign = campaigns.data?.find((c) => c.id === character.campaign_id);

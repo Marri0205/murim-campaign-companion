@@ -152,3 +152,17 @@ describe("Hidden things", () => {
     expect(grown).toBe("##.." + ".." + ".." + "....");
   });
 });
+
+import { canCreateRuleSets as canCreate } from "@/lib/game";
+
+describe("rule-set creation unlock", () => {
+  it("is free for admins", () => {
+    expect(canCreate({ isAdmin: true, hasPaid: false })).toBe(true);
+  });
+  it("opens for anyone who bought the one-time unlock", () => {
+    expect(canCreate({ isAdmin: false, hasPaid: true })).toBe(true);
+  });
+  it("stays locked for everyone else", () => {
+    expect(canCreate({ isAdmin: false, hasPaid: false })).toBe(false);
+  });
+});

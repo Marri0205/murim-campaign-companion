@@ -12,9 +12,9 @@ import { campaignsQuery } from "@/lib/data";
 export const Route = createFileRoute("/_authenticated/campaigns/")({
   head: () => ({
     meta: [
-      { title: "Campaigns — Murim: King of Assassins" },
+      { title: "Campaigns — DND Plus" },
       { name: "description", content: "Your campaign rooms." },
-      { property: "og:title", content: "Campaigns — Murim: King of Assassins" },
+      { property: "og:title", content: "Campaigns — DND Plus" },
       { property: "og:description", content: "Your campaign rooms." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

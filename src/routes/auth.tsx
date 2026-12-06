@@ -10,9 +10,9 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in — Murim: King of Assassins" },
+      { title: "Sign in — DND Plus" },
       { name: "description", content: "Sign in or register to keep your characters and campaigns." },
-      { property: "og:title", content: "Sign in — Murim: King of Assassins" },
+      { property: "og:title", content: "Sign in — DND Plus" },
       { property: "og:description", content: "Sign in or register to keep your characters and campaigns." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -87,7 +87,7 @@ function AuthPage() {
       <div className="panel relative w-full max-w-md p-6 sm:p-8">
         <Link to="/" className="flex items-center gap-3">
           <Seal />
-          <span className="font-display text-lg text-gilded">Murim: King of Assassins</span>
+          <span className="font-display text-lg text-gilded">DND Plus</span>
         </Link>
         <h1 className="mt-6 text-2xl">
           {mode === "signin" ? "Return to the shadows" : mode === "signup" ? "Swear your oath" : "Reset your password"}

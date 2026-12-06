@@ -439,9 +439,12 @@ export type Database = {
           energy_label: string
           hp_label: string
           id: string
+          is_builtin: boolean
+          is_public: boolean
           name: string
           owner_id: string
           stats: NonNullable<Json>
+          theme: string
           tiers: NonNullable<Json>
         }
         ComputedFields: never
@@ -451,9 +454,12 @@ export type Database = {
           energy_label?: string
           hp_label?: string
           id?: string
+          is_builtin?: boolean
+          is_public?: boolean
           name: string
           owner_id: string
           stats?: NonNullable<Json>
+          theme?: string
           tiers?: NonNullable<Json>
         }
         Update: {
@@ -462,9 +468,12 @@ export type Database = {
           energy_label?: string
           hp_label?: string
           id?: string
+          is_builtin?: boolean
+          is_public?: boolean
           name?: string
           owner_id?: string
           stats?: NonNullable<Json>
+          theme?: string
           tiers?: NonNullable<Json>
         }
         Relationships: [
@@ -742,6 +751,37 @@ export type Database = {
         }
         Relationships: []
       }
+      purchases: {
+        Row: {
+          created_at: string
+          environment: string
+          id: string
+          paddle_transaction_id: string
+          price_id: string
+          system_id: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          environment: string
+          id?: string
+          paddle_transaction_id: string
+          price_id: string
+          system_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          environment?: string
+          id?: string
+          paddle_transaction_id?: string
+          price_id?: string
+          system_id?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       saved_maps: {
         Row: {
           campaign_id: string
@@ -916,6 +956,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      has_rule_set_unlock: { Args: { _user_id: string }; Returns: boolean }
       is_campaign_dm: {
         Args: { _campaign_id: string; _user_id: string }
         Returns: boolean

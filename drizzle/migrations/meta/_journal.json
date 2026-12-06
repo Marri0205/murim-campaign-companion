@@ -29,6 +29,20 @@
       "when": 1796593125822,
       "tag": "0003_maps_secrets_loot_story_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796594582199,
+      "tag": "0004_builtin_games_and_purchases",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796594820110,
+      "tag": "0005_public_rule_sets",
+      "breakpoints": true
     }
   ]
 }

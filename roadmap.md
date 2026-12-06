@@ -16,3 +16,11 @@
 - [x] Dungeon Master activity log and roll pop-ups; players move only their own character, mounts and summons
 - [x] Story chapters written by the Dungeon Master and revealed to players
 - [ ] Check with a second player account that one player cannot move another's tokens or see another's discoveries — waits on a second account in the campaign
+- [ ] Rename the site to DND Plus
+- [ ] $9.99 one-time unlock: product, checkout and automatic unlock after payment
+- [ ] Built-in games with tabs and their own look and stats: Murim, One Piece, Dragon Ball, Transformers
+- [ ] Public creations for an extra fee, with a visible note about the fee and the owner's 20% — waits on the fee amount and who gets the other 80%
+- [ ] Weight that changes Strength and Dexterity (carrying rules stay) — waits on which weight is meant
+- [ ] Before publishing: stop test purchases from unlocking rule-set creation
+- [ ] Reword the Rule sets page: a custom rule set is private to its maker's campaigns
+- [ ] Public rule sets for $25 with a clear fee note — the 20% wording waits on who gets the other 80%

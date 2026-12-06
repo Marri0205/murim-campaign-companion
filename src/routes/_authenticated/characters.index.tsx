@@ -29,21 +29,25 @@ import {
   realmLabel,
   type AttributeKey,
 } from "@/lib/game";
+import { useGameTheme } from "@/hooks/use-game-theme";
 import { rulesFor, useSystems } from "@/hooks/use-systems";
+import { GAMES } from "@/lib/games";
 import { useUser } from "@/hooks/use-user";
 
 export const Route = createFileRoute("/_authenticated/characters/")({
   head: () => ({
     meta: [
-      { title: "My characters — Murim: King of Assassins" },
+      { title: "My characters — DND Plus" },
       { name: "description", content: "Your saved characters." },
-      { property: "og:title", content: "My characters — Murim: King of Assassins" },
+      { property: "og:title", content: "My characters — DND Plus" },
       { property: "og:description", content: "Your saved characters." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { game?: string } =>
+    typeof search["game"] === "string" ? { game: search["game"] } : {},
   loader: ({ context }) => context.queryClient.ensureQueryData(myCharactersQuery(context.user.id)),
   component: CharactersPage,
   errorComponent: RouteError,
@@ -59,7 +63,7 @@ const BASE: Record<AttributeKey, number> = {
   charisma: 8,
 };
 
-function CreateCharacter() {
+function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
   const user = useUser();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -67,7 +71,7 @@ function CreateCharacter() {
   const [path, setPath] = useState<string>("shadow");
   const [scores, setScores] = useState(BASE);
   const [busy, setBusy] = useState(false);
-  const [systemId, setSystemId] = useState("");
+  const [systemId, setSystemId] = useState(defaultSystemId);
   const systems = useSystems() ?? [];
   const system = systems.find((s) => s.id === systemId);
   const spent = pointBuyTotal(Object.values(scores));
@@ -249,18 +253,54 @@ function CharactersPage() {
   const user = useUser();
   const { data: characters } = useSuspenseQuery(myCharactersQuery(user.id));
   const systems = useSystems();
+  const { game } = Route.useSearch();
+
+  const all = systems ?? [];
+  const custom = all.filter((s) => !s.is_builtin);
+  const murim = { theme: "murim", label: "Murim", tagline: GAMES[0].tagline, systemId: "" };
+  const tabs = [
+    murim,
+    ...GAMES.slice(1).flatMap((g) => {
+      const s = all.find((x) => x.is_builtin && x.theme === g.theme);
+      return s ? [{ theme: g.theme as string, label: g.label as string, tagline: g.tagline as string, systemId: s.id }] : [];
+    }),
+    ...(custom[0] ? [{ theme: "custom", label: "Custom", tagline: "Rule sets made by you and your tables.", systemId: custom[0].id }] : []),
+  ];
+  const active = tabs.find((t) => t.theme === game) ?? murim;
+  useGameTheme(active.theme);
+  const shown = characters.filter((c) =>
+    active.theme === "murim"
+      ? !c.system_id
+      : active.theme === "custom"
+        ? custom.some((s) => s.id === c.system_id)
+        : c.system_id === active.systemId,
+  );
 
   return (
     <div className="space-y-5">
+      <nav aria-label="Games" className="flex gap-1 overflow-x-auto border-b border-border pb-px">
+        {tabs.map((t) => (
+          <Link
+            key={t.theme}
+            to="/characters"
+            search={{ game: t.theme }}
+            {...(t.theme === active.theme ? { "aria-current": "page" as const } : {})}
+            className={`shrink-0 rounded-t-md border-b-2 px-3 py-2 font-display text-sm transition-colors ${t.theme === active.theme ? "border-gold bg-accent/50 text-gold" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </nav>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-        <h1 className="truncate text-2xl text-gilded sm:text-3xl">My characters</h1>
-        <CreateCharacter />
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl text-gilded sm:text-3xl">{active.label} characters</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{active.tagline}</p>
+        </div>
+        <CreateCharacter key={active.theme} defaultSystemId={active.systemId} />
       </div>
-      {characters.length === 0 ? (
-        <EmptyNote>You have no characters yet. Forge your first assassin.</EmptyNote>
-      ) : null}
+      {shown.length === 0 ? <EmptyNote>You have no {active.label} characters yet. Forge your first one.</EmptyNote> : null}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {characters.map((c) => {
+        {shown.map((c) => {
           const rules = rulesFor(c, systems);
           return (
             <li key={c.id}>

@@ -22,9 +22,9 @@ import { clamp, type ItemKind } from "@/lib/game";
 export const Route = createFileRoute("/_authenticated/dm/$id")({
   head: () => ({
     meta: [
-      { title: "Dungeon Master dashboard — Murim: King of Assassins" },
+      { title: "Dungeon Master dashboard — DND Plus" },
       { name: "description", content: "Dungeon Master dashboard." },
-      { property: "og:title", content: "Dungeon Master dashboard — Murim: King of Assassins" },
+      { property: "og:title", content: "Dungeon Master dashboard — DND Plus" },
       { property: "og:description", content: "Dungeon Master dashboard." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
