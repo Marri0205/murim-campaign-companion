@@ -34,3 +34,9 @@
 - [x] AI-run Dungeon Master for solo players (60 turns a day per player)
 - [x] Polish the world maps (named places shown on the map, terrain symbols)
 - [x] Phone layout in the style of the D&D 5e app: bottom tab bar, sticky sheet tabs, health chips — owner to say what else should match
+- [x] Solo play paid: $4.99-a-month solo pass, checked on the server every turn
+- [x] Polish the phone layout (tab bar highlight, headings that fit, compact banner, sheet tabs)
+- [x] Admins are not free in solo play: they need a separate solo code or the owner's personal approval, asked for by message; say so on the solo screen
+- [x] Messages: write to friends, creators and (admins only) the owner
+- [x] Friends, online status friends can see, privacy setting and ghost mode
+- [ ] Complete a real test payment for the solo pass in the preview (test card) — only the owner can type into the payment form

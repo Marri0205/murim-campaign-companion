@@ -1,11 +1,13 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
-import { Bot, Dices, LogOut, Swords, Users } from "lucide-react";
+import { Bot, Dices, LogOut, MessageCircle, Swords, Users } from "lucide-react";
+import { useEffect } from "react";
 
 import { Seal } from "@/components/murim/brand";
 import { PaymentTestModeBanner } from "@/components/payment-test-banner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { contactsQuery } from "@/lib/data";
 
 // The session lives in the browser, so this gate runs client-side only.
 export const Route = createFileRoute("/_authenticated")({
@@ -28,6 +30,19 @@ const NAV = [
 function AuthenticatedLayout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // Unread messages and friend requests, shown on the Messages button.
+  const contacts = useQuery({ ...contactsQuery(), refetchInterval: 30_000 });
+  const waiting = (contacts.data ?? []).reduce((n, c) => n + c.unread + (c.relation === "incoming" ? 1 : 0), 0);
+
+  // Tells friends this person is here. What friends actually see is decided in the database (privacy, ghost mode).
+  useEffect(() => {
+    const beat = () => {
+      if (document.visibilityState === "visible") void supabase.rpc("touch_presence");
+    };
+    beat();
+    const timer = window.setInterval(beat, 120_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const signOut = async () => {
     await queryClient.cancelQueries();
@@ -40,7 +55,7 @@ function AuthenticatedLayout() {
     <div className="min-h-screen">
       <PaymentTestModeBanner />
       <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
-        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-4">
             <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="DND Plus home">
               <Seal className="size-8 text-xl" />
@@ -51,20 +66,34 @@ function AuthenticatedLayout() {
                 <Link
                   key={n.to}
                   to={n.to}
-                  className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                  activeProps={{ className: "bg-accent text-gold" }}
+                  className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-gold"
                 >
                   {n.label}
                 </Link>
               ))}
             </nav>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-            <LogOut /> <span className="hidden sm:inline">Sign out</span>
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Link
+              to="/messages"
+              aria-label={waiting > 0 ? `Messages, ${waiting} new` : "Messages"}
+              className="relative inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-gold"
+            >
+              <MessageCircle aria-hidden="true" className="size-5" />
+              <span className="hidden md:inline">Messages</span>
+              {waiting > 0 ? (
+                <span className="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-primary-foreground">
+                  {waiting > 9 ? "9+" : waiting}
+                </span>
+              ) : null}
+            </Link>
+            <Button variant="ghost" size="sm" aria-label="Sign out" onClick={() => void signOut()}>
+              <LogOut /> <span className="hidden sm:inline">Sign out</span>
+            </Button>
+          </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-3 pb-24 pt-4 sm:px-6 sm:py-6">
+      <main className="mx-auto max-w-6xl px-3 pb-[calc(5.5rem_+_env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:py-6">
         <Outlet />
       </main>
       {/* Phones get a thumb-reach tab bar, like the D&D app; larger screens use the links in the header. */}
@@ -73,8 +102,7 @@ function AuthenticatedLayout() {
           <Link
             key={n.to}
             to={n.to}
-            className="flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-[11px] text-muted-foreground"
-            activeProps={{ className: "text-gold" }}
+            className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-t-2 border-transparent px-1 py-1.5 text-[11px] text-muted-foreground active:bg-accent/60 data-[status=active]:border-gold data-[status=active]:text-gold"
           >
             <n.icon aria-hidden="true" className="size-5" />
             <span className="truncate">{n.short}</span>

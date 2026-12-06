@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, proficiencyBonus, rollDice, type Item, type Technique } from "@/lib/game";
 import { formatHeight } from "@/lib/races";
-import { SOLO_MAX_STORED, SOLO_MEMORY, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
+import { SOLO_MAX_STORED, SOLO_MEMORY, SOLO_PASS_PRICE, soloAllowed, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
 
 const input = z.object({
   characterId: z.string().uuid(),
@@ -13,9 +13,11 @@ const input = z.object({
   /** A stat to roll a d20 check with instead of speaking; the server rolls it. */
   stat: z.string().max(60).optional(),
   proficient: z.boolean().default(false),
+  /** Test or live payments, so a test pass never counts on the published site unless it is in test mode. */
+  environment: z.enum(["sandbox", "live"]).default("live"),
 });
 
-type Result = { ok: true; messages: SoloMessage[]; turnsLeft: number } | { ok: false; error: string };
+type Result = { ok: true; messages: SoloMessage[]; turnsLeft: number } | { ok: false; error: string; needsPass?: true };
 
 /**
  * One turn of solo play: the AI acts as Dungeon Master for a single character.
@@ -28,6 +30,27 @@ export const soloTurn = createServerFn({ method: "POST" })
     const found = await context.supabase.from("characters").select("*").eq("id", data.characterId).maybeSingle();
     const c = found.data;
     if (!c || c.owner_id !== context.userId) return { ok: false, error: "You can only play your own character." };
+
+    // Paid feature: every turn costs AI credits. Admins are not exempt; only the owner, a grant
+    // (solo code or the owner's approval) or a current monthly pass lets a turn through.
+    const [role, grant, passes] = await Promise.all([
+      context.supabase.from("user_roles").select("role").eq("user_id", context.userId).eq("role", "owner"),
+      context.supabase.from("solo_grants").select("user_id").eq("user_id", context.userId),
+      context.supabase
+        .from("subscriptions")
+        .select("status, current_period_end")
+        .eq("user_id", context.userId)
+        .eq("price_id", SOLO_PASS_PRICE)
+        .eq("environment", data.environment)
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ]);
+    if (role.error || grant.error || passes.error) return { ok: false, error: "Your solo pass could not be checked. Try again." };
+    const owner = role.data.length > 0;
+    const granted = grant.data.length > 0;
+    if (!passes.data.some((pass) => soloAllowed({ owner, granted, pass })) && !soloAllowed({ owner, granted, pass: null })) {
+      return { ok: false, needsPass: true, error: "Solo play needs a solo pass." };
+    }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const today = new Date().toISOString().slice(0, 10);

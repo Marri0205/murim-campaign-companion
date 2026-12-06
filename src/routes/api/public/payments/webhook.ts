@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { PUBLIC_RULE_SET_PRICE, keepsGamePublic } from "@/lib/game";
 import { EventName, verifyWebhook, type PaddleEnv } from "@/lib/paddle.server";
+import { SOLO_PASS_PRICE } from "@/lib/solo";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuid = (value: unknown) => (typeof value === "string" && UUID.test(value) ? value : null);
@@ -66,6 +67,24 @@ export const Route = createFileRoute("/api/public/payments/webhook")({
               if (owned.data && keepsGamePublic(data.status)) {
                 check(await db.from("game_systems").update({ is_public: true }).eq("id", systemId));
               }
+            } else if (userId && data.items.some((i) => i.price?.importMeta?.externalId === SOLO_PASS_PRICE)) {
+              // The solo pass belongs to the person, not to a game.
+              const db = await admin();
+              check(
+                await db.from("subscriptions").upsert(
+                  {
+                    user_id: userId,
+                    system_id: null,
+                    paddle_subscription_id: data.id,
+                    paddle_customer_id: data.customerId,
+                    price_id: SOLO_PASS_PRICE,
+                    status: data.status,
+                    current_period_end: data.currentBillingPeriod?.endsAt ?? null,
+                    environment: env,
+                  },
+                  { onConflict: "paddle_subscription_id" },
+                ),
+              );
             } else {
               console.warn("Monthly plan not recorded", { subscription: data.id });
             }

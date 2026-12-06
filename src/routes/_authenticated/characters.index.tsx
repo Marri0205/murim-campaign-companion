@@ -155,7 +155,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button>
+        <Button className="w-full sm:w-auto">
           <Plus /> New character
         </Button>
       </DialogTrigger>
@@ -413,22 +413,22 @@ function CharactersPage() {
 
   return (
     <div className="space-y-5">
-      <nav aria-label="Games" className="flex gap-1 overflow-x-auto border-b border-border pb-px">
+      <nav aria-label="Games" className="no-scrollbar -mx-3 flex snap-x gap-1 overflow-x-auto border-b border-border px-3 pb-px sm:mx-0 sm:px-0">
         {tabs.map((t) => (
           <Link
             key={t.theme}
             to="/characters"
             search={{ game: t.theme }}
             {...(t.theme === active.theme ? { "aria-current": "page" as const } : {})}
-            className={`shrink-0 rounded-t-md border-b-2 px-3 py-2 font-display text-sm transition-colors ${t.theme === active.theme ? "border-gold bg-accent/50 text-gold" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+            className={`shrink-0 snap-start rounded-t-md border-b-2 px-3 py-2.5 font-display text-sm transition-colors ${t.theme === active.theme ? "border-gold bg-accent/50 text-gold" : "border-transparent text-muted-foreground hover:text-foreground"}`}
           >
             {t.label}
           </Link>
         ))}
       </nav>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl text-gilded sm:text-3xl">{active.label} characters</h1>
+          <h1 className="text-2xl text-gilded sm:truncate sm:text-3xl">{active.label} characters</h1>
           <p className="mt-1 text-sm text-muted-foreground">{active.tagline}</p>
         </div>
         <CreateCharacter key={active.theme} defaultSystemId={active.systemId} />

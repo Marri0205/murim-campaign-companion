@@ -1,6 +1,7 @@
 // Browser-side data access. Every read and write goes through the signed-in user's
 // session, so the database's access rules decide what is allowed.
-import { toSoloMessages } from "@/lib/solo";
+import { getPaddleEnvironment } from "@/lib/paddle";
+import { SOLO_PASS_PRICE, soloPassActive, toSoloMessages } from "@/lib/solo";
 import { queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 
@@ -79,6 +80,26 @@ export const soloQuery = (characterId: string) =>
       const { data, error } = await supabase.from("solo_adventures").select("messages").eq("character_id", characterId).maybeSingle();
       fail(error);
       return toSoloMessages(data?.messages);
+    },
+  });
+
+/** The signed-in player's solo pass: the newest one that still lets them play, else the newest of any kind. */
+export const soloPassQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["solo-pass", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("subscriptions")
+        .select("status, current_period_end, cancel_at_period_end")
+        .eq("user_id", userId)
+        .eq("price_id", SOLO_PASS_PRICE)
+        .eq("environment", getPaddleEnvironment())
+        .order("created_at", { ascending: false })
+        .limit(10);
+      fail(error);
+      const rows = data ?? [];
+      const pass = rows.find((r) => soloPassActive(r)) ?? rows[0] ?? null;
+      return pass ? { ...pass, active: soloPassActive(pass) } : null;
     },
   });
 
@@ -306,6 +327,91 @@ export const isAdminQuery = (userId: string) =>
       const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin");
       fail(error);
       return (data ?? []).length > 0;
+    },
+  });
+
+/** The signed-in person's own roles ("admin", "owner"). */
+export const myRolesQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["my-roles", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId);
+      fail(error);
+      return (data ?? []).map((r) => r.role as string);
+    },
+  });
+
+/** Whether the owner has let this person play solo for free. */
+export const soloGrantQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["solo-grant", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("solo_grants").select("user_id").eq("user_id", userId);
+      fail(error);
+      return (data ?? []).length > 0;
+    },
+  });
+
+/** Owner only (the database returns nothing to anyone else): everyone with free solo play. */
+export const soloGrantsQuery = () =>
+  queryOptions({
+    queryKey: ["solo-grants"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("solo_grants").select("user_id, source");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export type Contact = {
+  user_id: string;
+  display_name: string;
+  relation: "friend" | "incoming" | "outgoing" | "none";
+  friendship_id: string | null;
+  online: boolean;
+  is_owner: boolean;
+  is_creator: boolean;
+  can_message: boolean;
+  unread: number;
+  last_at: string | null;
+};
+
+/** Friends, requests, creators, the owner (for admins) and anyone already in a conversation. */
+export const contactsQuery = () =>
+  queryOptions({
+    queryKey: ["contacts"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("my_contacts");
+      fail(error);
+      return (data ?? []) as Contact[];
+    },
+  });
+
+export type Message = Tables<"messages">;
+export const threadQuery = (me: string, other: string) =>
+  queryOptions({
+    queryKey: ["thread", other],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .or(`and(sender_id.eq.${me},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me})`)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      fail(error);
+      return (data ?? []).reverse();
+    },
+  });
+
+/** The signed-in person's own privacy settings and friend code. */
+export const socialSettingsQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["social-settings", userId],
+    queryFn: async () => {
+      await supabase.rpc("touch_presence");
+      const { data, error } = await supabase.from("social_settings").select("friend_code, show_online, ghost_mode").eq("user_id", userId).maybeSingle();
+      fail(error);
+      return data;
     },
   });
 

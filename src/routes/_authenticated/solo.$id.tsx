@@ -6,12 +6,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { RouteError, RouteNotFound } from "@/components/murim/bits";
+import { SoloPassCard, useSoloAccess } from "@/components/murim/solo-pass";
 import { Button } from "@/components/ui/button";
 import { useGameTheme } from "@/hooks/use-game-theme";
 import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { characterQuery, soloQuery } from "@/lib/data";
+import { getPaddleEnvironment } from "@/lib/paddle";
 import { soloTurn } from "@/lib/solo.functions";
 import type { SoloMessage } from "@/lib/solo";
 
@@ -45,6 +47,8 @@ function SoloAdventure() {
   const rules = rulesFor(character, systems);
   useGameTheme(rules.system?.theme);
   const turn = useServerFn(soloTurn);
+  const access = useSoloAccess();
+  const locked = !access.loading && !access.allowed;
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -63,9 +67,10 @@ function SoloAdventure() {
     setBusy(true);
     setPending(shown);
     try {
-      const result = await turn({ data: { characterId: id, text: payload.text ?? "", proficient, ...(payload.stat ? { stat: payload.stat } : {}) } });
+      const result = await turn({ data: { characterId: id, text: payload.text ?? "", proficient, environment: getPaddleEnvironment(), ...(payload.stat ? { stat: payload.stat } : {}) } });
       if (!result.ok) {
         toast.error(result.error);
+        if (result.needsPass) await queryClient.invalidateQueries({ queryKey: ["solo-pass"] });
         if (payload.text) setText(payload.text);
         return;
       }
@@ -124,8 +129,8 @@ function SoloAdventure() {
         </div>
       </div>
 
-      <div className="panel min-h-[40vh] space-y-3 p-3 sm:p-4" role="log" aria-label="Adventure" aria-live="polite">
-        {messages.length === 0 && !busy ? (
+      <div className={`panel space-y-3 p-3 sm:p-4 ${locked && messages.length === 0 ? "hidden" : "min-h-[40vh]"}`} role="log" aria-label="Adventure" aria-live="polite">
+        {messages.length === 0 && !busy && !locked ? (
           <div className="py-10 text-center">
             <p className="mx-auto max-w-sm text-sm text-muted-foreground">
               The AI Dungeon Master will set the scene for {character.name}. Say what you do in your own words, and roll when it asks.
@@ -149,7 +154,9 @@ function SoloAdventure() {
         <div ref={end} />
       </div>
 
-      {saved.length > 0 || busy ? (
+      {locked ? (
+        <SoloPassCard />
+      ) : saved.length > 0 || busy ? (
         <div className="sticky bottom-16 space-y-2 rounded-lg border border-border bg-background/95 p-3 backdrop-blur-md sm:bottom-2">
           <div className="flex items-center gap-2 overflow-x-auto pb-1" role="group" aria-label="Roll a check">
             <Dices aria-hidden="true" className="size-4 shrink-0 text-gold" />

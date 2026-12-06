@@ -91,7 +91,8 @@ function Vital({
       </div>
       <Meter value={value} max={max} tone={tone} label={label} />
       {canEdit ? (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="grid grid-cols-3 gap-2 pt-1 sm:flex sm:flex-wrap sm:items-center">
+          <div className="col-span-3 grid grid-cols-[auto_auto_minmax(0,1fr)] gap-2 sm:contents">
           <Button size="icon" variant="outline" aria-label={`${label} minus 1`} onClick={() => step(-1)}>
             <Minus />
           </Button>
@@ -104,8 +105,9 @@ function Vital({
             aria-label={`${label} amount`}
             value={amount}
             onChange={(e) => setAmount(Math.max(1, Number(e.target.value) || 1))}
-            className="field w-24 tabular-nums"
+            className="field w-full tabular-nums sm:w-24"
           />
+          </div>
           <Button variant="destructive" onClick={() => step(-amount)}>
             {down}
           </Button>
@@ -769,12 +771,12 @@ export function CharacterSheet({
 
   return (
     <div className="space-y-4">
-      <header className="panel grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 p-4 sm:p-5">
-        <div aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-md border border-gold/40 bg-primary font-hanzi text-4xl text-primary-foreground shadow-(--shadow-ember)">
+      <header className="panel grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-3 sm:gap-4 sm:p-5">
+        <div aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-md border border-gold/40 bg-primary font-hanzi text-3xl sm:size-16 sm:text-4xl text-primary-foreground shadow-(--shadow-ember)">
           {rules.badge}
         </div>
         <div className="min-w-0">
-          <h1 className="truncate text-2xl text-gilded sm:text-3xl">{c.name}</h1>
+          <h1 className="truncate text-xl text-gilded sm:text-3xl">{c.name}</h1>
           <p className="truncate text-sm text-muted-foreground">
             {c.title ? `${c.title} · ` : ""}
             {c.race ? `${c.race} · ` : ""}
@@ -797,7 +799,7 @@ export function CharacterSheet({
       </header>
 
       <Tabs defaultValue="core">
-        <TabsList className="sticky top-14 z-30 h-auto w-full justify-start overflow-x-auto bg-background/95 backdrop-blur-md sm:static sm:flex-wrap sm:bg-muted sm:backdrop-blur-none">
+        <TabsList className="no-scrollbar sticky top-[3.25rem] z-30 -mx-3 h-auto w-[calc(100%_+_1.5rem)] justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-background/95 px-3 backdrop-blur-md *:px-3.5 *:py-2 sm:static sm:mx-0 sm:w-full sm:flex-wrap sm:rounded-lg sm:border-0 sm:bg-muted sm:px-1 sm:backdrop-blur-none sm:*:px-3 sm:*:py-1 *:data-[state=active]:text-gold">
           <TabsTrigger value="core">Core</TabsTrigger>
           <TabsTrigger value="techniques">Techniques</TabsTrigger>
           <TabsTrigger value="shadows">Shadows</TabsTrigger>

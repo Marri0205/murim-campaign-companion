@@ -18,10 +18,10 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={cn("panel p-4 sm:p-5", className)}>
+    <section className={cn("panel p-3.5 sm:p-5", className)}>
       {title ? (
-        <header className="mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border pb-3">
-          <h2 className="min-w-0 truncate text-sm font-semibold uppercase tracking-[0.18em] text-gold">
+        <header className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border pb-3">
+          <h2 className="min-w-0 text-sm font-semibold uppercase tracking-[0.1em] text-gold sm:tracking-[0.18em]">
             {hanzi ? (
               <span aria-hidden="true" className="mr-2 font-hanzi text-lg tracking-normal text-crimson">
                 {hanzi}

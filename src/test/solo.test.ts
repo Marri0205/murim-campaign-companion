@@ -19,3 +19,39 @@ describe("Solo play", () => {
     expect(toSoloMessages("nope")).toEqual([]);
   });
 });
+
+import { soloPassActive } from "@/lib/solo";
+
+describe("the solo pass", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+  it("is needed to play: no pass, no solo play", () => {
+    expect(soloPassActive(null, now)).toBe(false);
+  });
+  it("lets its holder play while the monthly pass is running", () => {
+    expect(soloPassActive({ status: "active", current_period_end: "2027-01-06T12:00:00Z" }, now)).toBe(true);
+    expect(soloPassActive({ status: "past_due", current_period_end: "2026-12-01T12:00:00Z" }, now)).toBe(true);
+  });
+  it("keeps working after cancelling until the paid month ends, then stops", () => {
+    expect(soloPassActive({ status: "canceled", current_period_end: "2026-12-20T12:00:00Z" }, now)).toBe(true);
+    expect(soloPassActive({ status: "canceled", current_period_end: "2026-12-01T12:00:00Z" }, now)).toBe(false);
+    expect(soloPassActive({ status: "canceled", current_period_end: null }, now)).toBe(false);
+  });
+  it("stops while the pass is paused", () => {
+    expect(soloPassActive({ status: "paused", current_period_end: "2027-01-06T12:00:00Z" }, now)).toBe(false);
+  });
+});
+
+import { soloAllowed } from "@/lib/solo";
+
+describe("free solo play", () => {
+  it("is not given by being an admin: without a pass or the owner's say-so, nobody plays", () => {
+    expect(soloAllowed({ owner: false, granted: false, pass: null })).toBe(false);
+  });
+  it("is given by a solo code or the owner's personal approval", () => {
+    expect(soloAllowed({ owner: false, granted: true, pass: null })).toBe(true);
+  });
+  it("is always open to the owner and to anyone with a running pass", () => {
+    expect(soloAllowed({ owner: true, granted: false, pass: null })).toBe(true);
+    expect(soloAllowed({ owner: false, granted: false, pass: { status: "active", current_period_end: null } })).toBe(true);
+  });
+});

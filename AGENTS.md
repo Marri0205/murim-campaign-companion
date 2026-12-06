@@ -36,7 +36,7 @@ use the editor.
 - Player-vs-Dungeon-Master permissions on a character are decided by `guard_character_update`; a new locked field must be added there as well as hidden in the sheet.
 - Campaign screens call `useCampaignRealtime(campaignId)` once per page and use query keys starting `["campaign", id]` or `["campaign-characters", id]`, which that hook refreshes.
 - The app is dark-only; colors and fonts are tokens in `src/styles.css` (`gold`, `crimson`, `violet`, `hp`, `ki`).
-- Dungeon Master AI helpers (`generateWorld`, `generateOpening` in `src/lib/ai.functions.ts`) are server-side, DM-only and return structured JSON the browser saves through RLS. Solo play (`soloTurn`, `src/lib/solo.functions.ts`) alone writes `solo_adventures`, server-side, so its daily turn cap cannot be bypassed.
+- Dungeon Master AI helpers (`generateWorld`, `generateOpening` in `src/lib/ai.functions.ts`) are server-side, DM-only and return structured JSON the browser saves through RLS. Solo play (`soloTurn`, `src/lib/solo.functions.ts`) alone writes `solo_adventures`, server-side, so its daily turn cap cannot be bypassed. Every solo turn is gated server-side by `soloAllowed()` (`src/lib/solo.ts`): owner role, a `solo_grants` row or a running solo pass; the admin role is deliberately not enough.
 - Admin role is granted only by `redeemAdminCode` (`src/lib/admin.functions.ts`), which compares against the `ADMIN_ACCESS_CODE` secret server-side; the code never appears in source.
 - Custom games (`game_systems`) are free to create; the insert policy only checks ownership. Publishing one (`is_public`) is the paid right, enforced by `guard_game_system_public`, never only in the UI.
 - Custom rule sets change labels and stats through `rulesFor()` in `src/hooks/use-systems.ts`; screens read a character through it instead of Murim constants.
@@ -52,4 +52,6 @@ use the editor.
 - `subscriptions` (the $25-a-month public plan, one per game) is written only by the signed payment webhook (`src/routes/api/public/payments/webhook.ts`), which also flips `is_public`; the browser can never grant itself a paid right.
 - `RACES` (`src/lib/races.ts`, canon-only for licensed games; `raceIsOpen()` allows typed races) and ready-made maps (`src/lib/base-maps.ts`: terrain shapes plus switchable `places`) are per game: a new built-in game adds to both. `race`, `height`, `body_weight` are locked in `guard_character_update`.
 - Named places on a map are the `landmarks` JSON on `campaign_maps` (copied to `saved_maps`), read through `toLandmarks()`: the live map stays one row.
-- Phones use the bottom tab bar in `_authenticated/route.tsx`; a new main section is added to its `NAV` (max four fit).
+- Phones use the bottom tab bar in `_authenticated/route.tsx`; a new main section is added to its `NAV` (max four fit). Messages sits in the header instead, with the unread badge.
+- The site owner is the `owner` value of `app_role` in `user_roles`, separate from `admin`: owner-only actions check it server-side.
+- Solo-pass grants, messaging, friends and online-status rules are in `src/lib/AGENTS.md`: keeps this file short.

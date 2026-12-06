@@ -444,6 +444,46 @@ export type Database = {
           },
         ]
       }
+      friendships: {
+        Row: {
+          addressee_id: string
+          created_at: string
+          id: string
+          requester_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          addressee_id: string
+          created_at?: string
+          id?: string
+          requester_id: string
+          status?: string
+        }
+        Update: {
+          addressee_id?: string
+          created_at?: string
+          id?: string
+          requester_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "friendships_addressee_id_fkey"
+            columns: ["addressee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "friendships_requester_id_fkey"
+            columns: ["requester_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       game_systems: {
         Row: {
           created_at: string
@@ -653,6 +693,49 @@ export type Database = {
             columns: ["owner_character_id"]
             isOneToOne: false
             referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          read_at: string | null
+          recipient_id: string
+          sender_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          read_at?: string | null
+          recipient_id: string
+          sender_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          read_at?: string | null
+          recipient_id?: string
+          sender_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_recipient_id_fkey"
+            columns: ["recipient_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_sender_id_fkey"
+            columns: ["sender_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -901,6 +984,39 @@ export type Database = {
           },
         ]
       }
+      social_settings: {
+        Row: {
+          friend_code: string
+          ghost_mode: boolean
+          last_seen_at: string
+          show_online: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          friend_code?: string
+          ghost_mode?: boolean
+          last_seen_at?: string
+          show_online?: boolean
+          user_id: string
+        }
+        Update: {
+          friend_code?: string
+          ghost_mode?: boolean
+          last_seen_at?: string
+          show_online?: boolean
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "social_settings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       solo_adventures: {
         Row: {
           character_id: string
@@ -939,6 +1055,58 @@ export type Database = {
             columns: ["character_id"]
             isOneToOne: true
             referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      solo_codes: {
+        Row: {
+          code_hash: string
+          created_at: string
+          id: string
+          used_at: string | null
+          used_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          created_at?: string
+          id?: string
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Update: {
+          code_hash?: string
+          created_at?: string
+          id?: string
+          used_at?: string | null
+          used_by?: string | null
+        }
+        Relationships: []
+      }
+      solo_grants: {
+        Row: {
+          granted_at: string
+          source: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          source: string
+          user_id: string
+        }
+        Update: {
+          granted_at?: string
+          source?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "solo_grants_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -1060,6 +1228,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_friend: { Args: { _id: string }; Returns: undefined }
+      can_message: { Args: { _from: string; _to: string }; Returns: boolean }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1077,6 +1247,22 @@ export type Database = {
         Returns: boolean
       }
       join_campaign: { Args: { _code: string }; Returns: string }
+      mark_messages_read: { Args: { _from: string }; Returns: undefined }
+      my_contacts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          can_message: boolean
+          display_name: string
+          friendship_id: string
+          is_creator: boolean
+          is_owner: boolean
+          last_at: string
+          online: boolean
+          relation: string
+          unread: number
+          user_id: string
+        }[]
+      }
       owns_campaign_character: {
         Args: { _campaign_id: string; _character_id: string; _user_id: string }
         Returns: boolean
@@ -1086,9 +1272,11 @@ export type Database = {
         Args: { _campaign_id: string; _user_id: string }
         Returns: undefined
       }
+      request_friend: { Args: { _code: string }; Returns: string }
+      touch_presence: { Args: Record<PropertyKey, never>; Returns: undefined }
     }
     Enums: {
-      app_role: "admin" | "user"
+      app_role: "admin" | "user" | "owner"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1216,7 +1404,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "user"],
+      app_role: ["admin", "user", "owner"],
     },
   },
 } as const

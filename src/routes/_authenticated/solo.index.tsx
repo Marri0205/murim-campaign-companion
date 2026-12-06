@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 
 import { EmptyNote, RouteError, RouteNotFound } from "@/components/murim/bits";
+import { SoloPassCard } from "@/components/murim/solo-pass";
 import { Button } from "@/components/ui/button";
 import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { useUser } from "@/hooks/use-user";
@@ -21,6 +22,8 @@ export const Route = createFileRoute("/_authenticated/solo/")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  validateSearch: (search: Record<string, unknown>): { checkout?: string } =>
+    typeof search["checkout"] === "string" ? { checkout: search["checkout"] } : {},
   loader: ({ context }) => context.queryClient.ensureQueryData(myCharactersQuery(context.user.id)),
   component: SoloIndex,
   errorComponent: RouteError,
@@ -31,6 +34,7 @@ function SoloIndex() {
   const user = useUser();
   const { data: characters } = useSuspenseQuery(myCharactersQuery(user.id));
   const systems = useSystems();
+  const { checkout } = Route.useSearch();
 
   return (
     <div className="space-y-5">
@@ -38,9 +42,10 @@ function SoloIndex() {
         <h1 className="text-2xl text-gilded sm:text-3xl">Solo play</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           No group tonight? An AI Dungeon Master runs an adventure just for you, in your character's own game. It describes the world, plays everyone
-          you meet and asks for your rolls. You get {SOLO_DAILY_TURNS} turns a day.
+          you meet and asks for your rolls. Solo play needs a solo pass, which gives you {SOLO_DAILY_TURNS} turns a day.
         </p>
       </div>
+      <SoloPassCard waitingForPayment={checkout === "pass"} />
       {characters.length === 0 ? (
         <EmptyNote>
           You need a character first.{" "}
