@@ -1,6 +1,6 @@
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Minus, Plus } from "lucide-react";
+import { Dices, Minus, Plus, SlidersHorizontal } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -29,6 +29,17 @@ import {
   realmLabel,
   type AttributeKey,
 } from "@/lib/game";
+import {
+  DEFAULT_HEIGHT,
+  findRace,
+  raceIsOpen,
+  racesFor,
+  randomBuild,
+  randomPath,
+  randomPointBuy,
+  randomStat,
+  typicalBuild,
+} from "@/lib/races";
 import { useGameTheme } from "@/hooks/use-game-theme";
 import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { GAMES } from "@/lib/games";
@@ -74,6 +85,21 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
   const [systemId, setSystemId] = useState(defaultSystemId);
   const systems = useSystems() ?? [];
   const system = systems.find((s) => s.id === systemId);
+  const theme = system ? system.theme : "murim";
+  const races = racesFor(theme);
+  const [mode, setMode] = useState<"random" | "custom">("custom");
+  const [race, setRace] = useState("");
+  const [height, setHeight] = useState(DEFAULT_HEIGHT);
+  const [weight, setWeight] = useState(150);
+  const pickRace = (name: string) => {
+    setRace(name);
+    const known = findRace(theme, name);
+    if (known) {
+      const build = typicalBuild(known);
+      setHeight(build.height);
+      setWeight(build.weight);
+    }
+  };
   const spent = pointBuyTotal(Object.values(scores));
   const left = POINT_BUY_BUDGET - spent;
 
@@ -90,21 +116,27 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
     const name = String(f.get("name") ?? "").trim();
     if (!name) return;
     setBusy(true);
-    const starter = pathInfo(path).starter;
+    const random = mode === "random";
+    const build = random ? randomBuild(theme) : { race: race.trim().slice(0, 60), height, weight };
+    const chosenPath = random ? randomPath() : path;
+    const starter = pathInfo(chosenPath).starter;
     const { data, error } = await supabase
       .from("characters")
       .insert({
         owner_id: user.id,
         name,
         title: String(f.get("title") ?? "").trim(),
+        race: build.race,
+        height: Math.min(100_000, Math.max(1, build.height)),
+        body_weight: Math.min(100_000, Math.max(1, build.weight)),
         ...(system
           ? {
               system_id: system.id,
-              custom_stats: Object.fromEntries(system.stats.map((s) => [s.key, 10])),
+              custom_stats: Object.fromEntries(system.stats.map((s) => [s.key, random ? randomStat() : 10])),
             }
           : {
-              martial_path: path,
-              ...scores,
+              martial_path: chosenPath,
+              ...(random ? randomPointBuy() : scores),
               techniques: [{ id: crypto.randomUUID(), ...starter }],
             }),
       })
@@ -157,7 +189,10 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
               aria-label="Game"
               className="field mt-1"
               value={systemId}
-              onChange={(e) => setSystemId(e.target.value)}
+              onChange={(e) => {
+                setSystemId(e.target.value);
+                setRace("");
+              }}
             >
               <option value="">Murim: King of Assassins</option>
               {systems.map((s) => (
@@ -168,14 +203,114 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
             </select>
           </label>
 
-          {system ? (
+          <fieldset>
+            <legend className="mb-2 text-sm">How do you want to make this character?</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["random", "Random", "We roll the race, height, weight and stats for you.", Dices],
+                  ["custom", "Customise your own", "You choose the race, height, weight and stats.", SlidersHorizontal],
+                ] as const
+              ).map(([key, label, hint, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={mode === key}
+                  onClick={() => setMode(key)}
+                  className={`rounded-md border p-3 text-left transition-colors ${mode === key ? "border-gold bg-accent/50" : "border-border bg-background/50 hover:bg-accent/30"}`}
+                >
+                  <Icon aria-hidden="true" className="size-5 text-gold" />
+                  <span className="mt-1 block font-display text-sm">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{hint}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          {mode === "random" ? (
+            <p data-testid="random-note" className="rounded-md border border-border bg-background/50 p-3 text-sm text-muted-foreground">
+              {races.length > 0
+                ? `Your race is rolled from: ${races.map((x) => x.name).join(", ")}.`
+                : "This game has no race list, so only height, weight and stats are rolled."}{" "}
+              You can still change everything on the character sheet afterwards.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <label className="col-span-2 text-sm">
+                Race
+                {raceIsOpen(theme) ? (
+                  <input
+                    aria-label="Race"
+                    list="race-options"
+                    value={race}
+                    maxLength={60}
+                    placeholder={races.length > 0 ? "Pick one or type your own" : "Type your own"}
+                    onChange={(e) => pickRace(e.target.value)}
+                    className="field mt-1"
+                  />
+                ) : (
+                  <select aria-label="Race" value={race} onChange={(e) => pickRace(e.target.value)} className="field mt-1">
+                    <option value="">Choose a race</option>
+                    {races.map((x) => (
+                      <option key={x.name} value={x.name}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <datalist id="race-options">
+                  {races.map((x) => (
+                    <option key={x.name} value={x.name} />
+                  ))}
+                </datalist>
+              </label>
+              <div className="text-sm">
+                Height
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <input
+                    aria-label="Height, feet"
+                    type="number"
+                    min={0}
+                    max={8000}
+                    value={Math.floor(height / 12)}
+                    onChange={(e) => setHeight(Math.max(0, Math.round(Number(e.target.value) || 0)) * 12 + (height % 12))}
+                    className="field tabular-nums"
+                  />
+                  <input
+                    aria-label="Height, inches"
+                    type="number"
+                    min={0}
+                    max={11}
+                    value={height % 12}
+                    onChange={(e) => setHeight(Math.floor(height / 12) * 12 + Math.min(11, Math.max(0, Math.round(Number(e.target.value) || 0))))}
+                    className="field tabular-nums"
+                  />
+                </div>
+                <span className="text-xs text-muted-foreground">ft / in</span>
+              </div>
+              <label className="text-sm">
+                Weight (lb)
+                <input
+                  aria-label="Weight in pounds"
+                  type="number"
+                  min={1}
+                  max={100000}
+                  value={weight}
+                  onChange={(e) => setWeight(Math.max(1, Math.round(Number(e.target.value) || 1)))}
+                  className="field mt-1 tabular-nums"
+                />
+              </label>
+            </div>
+          )}
+
+          {system && mode === "custom" ? (
             <p className="rounded-md border border-border bg-background/50 p-3 text-sm text-muted-foreground">
               {system.description || "A custom game."} Stats start at 10:{" "}
               {system.stats.map((s) => s.label).join(", ")}.
             </p>
           ) : null}
 
-          <fieldset className={system ? "hidden" : undefined}>
+          <fieldset className={system || mode === "random" ? "hidden" : undefined}>
             <legend className="mb-2 text-sm">Martial path</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {MARTIAL_PATHS.map((p) => (
@@ -196,7 +331,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
             </div>
           </fieldset>
 
-          <fieldset className={system ? "hidden" : undefined}>
+          <fieldset className={system || mode === "random" ? "hidden" : undefined}>
             <legend className="mb-2 flex w-full items-center justify-between text-sm">
               <span>Attributes</span>
               <span className="tabular-nums text-gold" data-testid="points-left">

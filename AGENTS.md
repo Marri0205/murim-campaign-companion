@@ -50,3 +50,4 @@ use the editor.
 - `campaign_activity` is written only by the `characters_log_additions` trigger; a new JSON list on `characters` must be added there to show in the Dungeon Master's log.
 - The site is "DND Plus"; its built-in games are `GAMES` in `src/lib/games.ts`, each a `game_systems` row with `is_builtin` and a `theme` whose colors are the `:root[data-game]` blocks in `src/styles.css`, applied by `useGameTheme`: a new game needs all three.
 - `subscriptions` (the $25-a-month public plan, one per game) is written only by the signed payment webhook (`src/routes/api/public/payments/webhook.ts`), which also flips `is_public`; the browser can never grant itself a paid right.
+- `RACES` (`src/lib/races.ts`, canon-only for licensed games; `raceIsOpen()` allows typed races) and ready-made worlds (`src/lib/base-maps.ts`) are per game: a new built-in game adds to both. `race`, `height`, `body_weight` are locked in `guard_character_update`.

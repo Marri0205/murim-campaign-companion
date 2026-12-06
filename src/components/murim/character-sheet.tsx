@@ -6,6 +6,7 @@ import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/mu
 import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
 import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
@@ -127,6 +128,7 @@ function Vital({
 }
 
 function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
+  const raceTheme = rules.system ? rules.system.theme : "murim";
   const tiers = rules.system && rules.system.tiers.length > 0 ? rules.system.tiers : REALMS;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -264,6 +266,34 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
             Title
             <EditableText label="Title" value={c.title} disabled={!canEdit} onCommit={(title) => void save({ title })} className="mt-1" placeholder="e.g. The Midnight Blade" />
           </label>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+            <label className="block min-w-0 text-xs uppercase tracking-wider text-muted-foreground">
+              Race
+              {raceIsOpen(raceTheme) ? (
+                <EditableText label="Race" value={c.race} disabled={!canEditCore} onCommit={(race) => void save({ race: race.slice(0, 60) })} className="mt-1" placeholder="Type your own" />
+              ) : (
+                <select aria-label="Race" className="field mt-1" value={c.race} disabled={!canEditCore} onChange={(e) => void save({ race: e.target.value })}>
+                  <option value="">Choose a race</option>
+                  {racesFor(raceTheme).map((x) => (
+                    <option key={x.name} value={x.name}>
+                      {x.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+            <div className="text-xs uppercase tracking-wider text-muted-foreground">
+              Height (ft / in)
+              {canEditCore ? (
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <NumField label="Height, feet" value={Math.floor(Number(c.height) / 12)} min={0} max={8000} onCommit={(v) => void save({ height: Math.max(1, v * 12 + (Math.round(Number(c.height)) % 12)) })} className="w-20" />
+                  <NumField label="Height, inches" value={Math.round(Number(c.height)) % 12} min={0} max={11} onCommit={(v) => void save({ height: Math.max(1, Math.floor(Number(c.height) / 12) * 12 + v) })} className="w-16" />
+                </div>
+              ) : (
+                <span data-testid="height" className="mt-1 block font-display text-xl normal-case tracking-normal text-gold tabular-nums">{formatHeight(Number(c.height))}</span>
+              )}
+            </div>
+          </div>
           <label className={rules.system ? "hidden" : "block text-xs uppercase tracking-wider text-muted-foreground"}>
             Martial path
             <select
@@ -747,6 +777,7 @@ export function CharacterSheet({
           <h1 className="truncate text-2xl text-gilded sm:text-3xl">{c.name}</h1>
           <p className="truncate text-sm text-muted-foreground">
             {c.title ? `${c.title} · ` : ""}
+            {c.race ? `${c.race} · ` : ""}
             {rules.pathName} · {rules.rank}
           </p>
           {canEdit && !canEditCore ? (

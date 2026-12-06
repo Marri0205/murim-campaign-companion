@@ -208,6 +208,7 @@ export type Database = {
           factions: NonNullable<Json>
           fighting_mastery: number
           gold: number
+          height: number
           hp: number
           id: string
           intelligence: number
@@ -218,6 +219,7 @@ export type Database = {
           max_ki: number
           name: string
           owner_id: string
+          race: string
           realm: number
           relationships: NonNullable<Json>
           shadow_mastery: number
@@ -246,6 +248,7 @@ export type Database = {
           factions?: NonNullable<Json>
           fighting_mastery?: number
           gold?: number
+          height?: number
           hp?: number
           id?: string
           intelligence?: number
@@ -256,6 +259,7 @@ export type Database = {
           max_ki?: number
           name: string
           owner_id: string
+          race?: string
           realm?: number
           relationships?: NonNullable<Json>
           shadow_mastery?: number
@@ -283,6 +287,7 @@ export type Database = {
           factions?: NonNullable<Json>
           fighting_mastery?: number
           gold?: number
+          height?: number
           hp?: number
           id?: string
           intelligence?: number
@@ -293,6 +298,7 @@ export type Database = {
           max_ki?: number
           name?: string
           owner_id?: string
+          race?: string
           realm?: number
           relationships?: NonNullable<Json>
           shadow_mastery?: number

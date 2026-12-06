@@ -64,6 +64,13 @@
       "when": 1796595205187,
       "tag": "0008_character_body_weight",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796595437783,
+      "tag": "0009_character_race_height",
+      "breakpoints": true
     }
   ]
 }

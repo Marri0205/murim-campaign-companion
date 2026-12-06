@@ -1,3 +1,5 @@
+import { BASE_COLS, BASE_MAPS, BASE_ROWS, baseMapTiles, baseMapsFor } from "@/lib/base-maps";
+import { GAMES } from "@/lib/games";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -47,6 +49,7 @@ export function MapLibrary({
   const saved = useQuery(savedMapsQuery(campaignId));
   const [busy, setBusy] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["campaign", campaignId] });
+  const [worldKey, setWorldKey] = useState<string>(BASE_MAPS[0]?.key ?? "");
 
   const save = async () => {
     if (!current?.tiles) {
@@ -85,9 +88,54 @@ export function MapLibrary({
     }
   };
 
+  const loadWorld = async () => {
+    const world = BASE_MAPS.find((m) => m.key === worldKey);
+    if (!world) return;
+    if (!window.confirm(`Bring "${world.name}" onto the table? It replaces the map and hidden things shown now.`)) return;
+    setBusy(true);
+    try {
+      const put = await supabase.from("campaign_maps").upsert({
+        campaign_id: campaignId,
+        name: world.name,
+        description: world.description,
+        cols: BASE_COLS,
+        rows: BASE_ROWS,
+        tiles: baseMapTiles(world),
+      });
+      if (put.error) throw new Error(put.error.message);
+      await applyMapContents(campaignId, BASE_COLS, BASE_ROWS, [], tokens);
+      toast.success(`${world.name} is on the table`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The map could not be loaded");
+    } finally {
+      setBusy(false);
+      await refresh();
+    }
+  };
+
   return (
     <div className="space-y-2 border-t border-border pt-3">
+      <p className="text-xs uppercase tracking-wider text-muted-foreground">Ready-made worlds</p>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <select aria-label="Ready-made world" className="field" value={worldKey} onChange={(e) => setWorldKey(e.target.value)}>
+          {GAMES.map((g) => (
+            <optgroup key={g.theme} label={g.label}>
+              {baseMapsFor(g.theme).map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <Button variant="secondary" disabled={busy} onClick={() => void loadWorld()}>
+          Load world
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {BASE_MAPS.find((m) => m.key === worldKey)?.description} You can repaint it and save your own copy below.
+      </p>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border pt-3">
         <p className="text-xs uppercase tracking-wider text-muted-foreground">Saved maps</p>
         <Button size="sm" variant="secondary" onClick={() => void save()}>
           Save this map

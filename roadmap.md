@@ -25,3 +25,7 @@
 - [ ] Before publishing: decide whether test-mode monthly plans may make a game public on the live site
 - [x] Confirm the built-in games are free everywhere — only publishing an owner's own custom game is charged
 - [ ] Ways to earn (supporter membership; no ads, owner wants the site ad-free) — waits on the owner choosing
+- [x] Keep each built-in game's races true to the original show; Murim and custom games may use any race
+- [x] Ready-made base world maps (two per built-in game) the Dungeon Master can load into a campaign
+- [x] Height and race on every character; random or customise-your-own creation
+- [x] Check the whole app for errors before the owner previews
