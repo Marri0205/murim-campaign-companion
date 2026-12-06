@@ -33,7 +33,7 @@ export const ATTRIBUTES = [
 ] as const;
 export type AttributeKey = (typeof ATTRIBUTES)[number]["key"];
 
-export type Technique = { id: string; name: string; description: string; kiCost: number; damage: string };
+export type Technique = { id: string; name: string; description: string; kiCost: number; damage: string; /** The Devil Fruit that granted this move, if any. */ fruit?: string };
 export type Shadow = { id: string; name: string; rank: string; power: number; kiCost: number; summoned: boolean };
 export type ItemKind = "item" | "equipment" | "treasure";
 export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string; /** Pounds per unit. */ weight?: number };
@@ -243,9 +243,16 @@ export const MAX_BODY_WEIGHT = 100_000;
 /**
  * Body weight plus carried weight changes Strength and Dexterity rolls: every full 100 lb
  * over 150 gives +1 Strength and -1 Dexterity (up to 3); under 100 lb gives +1 Dexterity and -1 Strength.
+ * When the usual weight range of the character's race is known, weight is judged against that instead,
+ * so a giant or a Transformer is not slowed for being as heavy as its kind normally is.
  */
-export function weightShift(bodyWeight: number, carried: number): { strength: number; dexterity: number } {
+export function weightShift(bodyWeight: number, carried: number, usual?: readonly [number, number]): { strength: number; dexterity: number } {
   const total = Math.max(0, Number(bodyWeight) || 0) + Math.max(0, Number(carried) || 0);
+  if (usual && usual[1] > 0) {
+    if (total < usual[0]) return { strength: -1, dexterity: 1 };
+    const over = Math.min(3, Math.max(0, Math.floor((total - usual[1]) / (usual[1] / 2))));
+    return { strength: over, dexterity: over === 0 ? 0 : -over };
+  }
   if (total < 100) return { strength: -1, dexterity: 1 };
   const steps = Math.min(3, Math.max(0, Math.floor((total - DEFAULT_BODY_WEIGHT) / 100)));
   return { strength: steps, dexterity: steps === 0 ? 0 : -steps };
@@ -261,9 +268,11 @@ export type Encumbrance = {
 };
 
 /** How a character's load affects rolls. Without a body weight only the carrying rules apply. */
-export function encumbrance(weight: number, strength: number, bodyWeight?: number): Encumbrance {
-  const s = Math.max(1, strength);
-  const shift = bodyWeight === undefined ? { strength: 0, dexterity: 0 } : weightShift(bodyWeight, weight);
+export function encumbrance(weight: number, strength: number, bodyWeight?: number, usual?: readonly [number, number]): Encumbrance {
+  // Bigger peoples carry more: the carrying limits scale with how heavy the race usually is next to a 150 lb human.
+  const size = usual ? clamp((usual[0] + usual[1]) / 2 / DEFAULT_BODY_WEIGHT, 0.1, 100_000) : 1;
+  const s = Math.max(1, strength) * size;
+  const shift = bodyWeight === undefined ? { strength: 0, dexterity: 0 } : weightShift(bodyWeight, weight, usual);
   if (weight > s * 10) return { level: "heavy", label: "Heavily encumbered", penalty: -5, physicalDisadvantage: true, shift };
   if (weight > s * 5) return { level: "encumbered", label: "Encumbered", penalty: -2, physicalDisadvantage: false, shift };
   return { level: "light", label: "Unburdened", penalty: 0, physicalDisadvantage: false, shift };

@@ -113,6 +113,13 @@
       "when": 1796599936982,
       "tag": "0015_onepiece_gained_powers",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796600379027,
+      "tag": "0016_stamina_and_alt_mode",
+      "breakpoints": true
     }
   ]
 }

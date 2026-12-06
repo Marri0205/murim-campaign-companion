@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { GAMES } from "@/lib/games";
-import { pirateTraitsLine, standing, startingEnergy, toPirateTraits, transformerPower } from "@/lib/power";
+import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
+import { encumbrance, weightShift } from "@/lib/game";
+import { VEHICLE_SPEED, combatNumbers, pirateTraitsLine, standing, toPirateTraits, transformerPower } from "@/lib/power";
 
 const base = { realm: 3, stage: 2, power: 0, max_ki: 10 };
 const STAGE = /Early|Middle|Late|Peak|Stage/;
@@ -35,11 +37,42 @@ describe("Each game keeps its own power system", () => {
   });
 
   it("Haki and a Devil Fruit have to be gained: a One Piece character starts with neither", () => {
-    expect(startingEnergy("onepiece")).toBe(0);
-    expect(startingEnergy("dragonball")).toBe(10);
     expect(toPirateTraits({})).toEqual({ devilFruit: "", haki: [] });
     expect(pirateTraitsLine(toPirateTraits(null))).toBe("Devil Fruit: none. Haki: not awakened.");
     expect(toPirateTraits({ devil_fruit: "Gomu Gomu no Mi", haki: ["armament", "made-up"] })).toEqual({ devilFruit: "Gomu Gomu no Mi", haki: ["armament"] });
+  });
+
+  it("gaining a Devil Fruit adds its moves at once, each with a stamina cost", () => {
+    let n = 0;
+    const id = () => `id${n++}`;
+    const own = [{ id: "a", name: "Sword slash", description: "", kiCost: 1, damage: "1d6" }];
+    const gained = withDevilFruit(own, "Mera Mera no Mi", id);
+    expect(gained.map((t) => t.name)).toEqual(["Sword slash", "Higan", "Enjomo", "Hiken"]);
+    expect(gained.slice(1).every((t) => t.kiCost > 0 && t.fruit === "Mera Mera no Mi")).toBe(true);
+    // A new fruit replaces the old fruit's moves; an unlisted fruit leaves them for the Dungeon Master to write.
+    expect(withDevilFruit(gained, "Hie Hie no Mi", id).map((t) => t.name)).toEqual(["Sword slash", "Ice Saber", "Partisan", "Ice Age"]);
+    expect(withDevilFruit(gained, "Homemade fruit", id)).toEqual(own);
+    for (const f of DEVIL_FRUITS) expect(f.moves.every((m) => m[1] > 0)).toBe(true);
+  });
+
+  it("weight is judged against the character's own kind: a Transformer is not slowed for weighing tons", () => {
+    const cybertronian = [4000, 70000] as const;
+    expect(weightShift(40_000, 0)).toEqual({ strength: 3, dexterity: -3 });
+    expect(weightShift(40_000, 200, cybertronian)).toEqual({ strength: 0, dexterity: 0 });
+    expect(weightShift(110_000, 0, cybertronian)).toEqual({ strength: 1, dexterity: -1 });
+    expect(weightShift(2000, 0, cybertronian)).toEqual({ strength: -1, dexterity: 1 });
+    // The carrying rules stay, scaled to size: 500 lb burdens a human but not a Transformer.
+    expect(encumbrance(500, 10, 150).level).toBe("heavy");
+    expect(encumbrance(500, 10, 40_000, cybertronian).level).toBe("light");
+  });
+
+  it("AC, hit dice and HP rise from the modifiers in every game, and vehicle mode is faster", () => {
+    const low = combatNumbers([{ label: "Speed", value: 10 }, { label: "Endurance", value: 10 }], 1);
+    const high = combatNumbers([{ label: "Speed", value: 16 }, { label: "Endurance", value: 14 }], 3);
+    expect(low).toMatchObject({ armorClass: 10, hitDice: "1d8", maxHp: 20, speed: 30 });
+    expect(high).toMatchObject({ armorClass: 13, initiative: 3, hitDice: "3d8", hitDieBonus: 2, maxHp: 36, speed: 45 });
+    expect(combatNumbers([{ label: "Speed", value: 16 }], 3, true).speed).toBe(45 * VEHICLE_SPEED);
+    expect(combatNumbers([{ label: "Dexterity", value: 14 }, { label: "Constitution", value: 12 }], 1).armorClass).toBe(12);
   });
 
   it("D&D 5e uses levels 1 to 20 with the fifth-edition proficiency bonus", () => {

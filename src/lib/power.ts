@@ -10,6 +10,8 @@ export type Standing = {
   title: string;
   /** One line for lists and the sheet header. */
   rank: string;
+  /** Level-like step from 1 up: the number of hit dice. */
+  level: number;
   /** Bonus added to checks the character is proficient in. */
   proficiency: number;
   /** The number the Dungeon Master raises, when the game has one. */
@@ -51,13 +53,14 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
   const power = clamp(Number(c.power) || 0, 0, POWER_MAX);
   switch (kind) {
     case "realm":
-      return { kind, title: "Cultivation", rank: realmLabel(c.realm, c.stage), proficiency: proficiencyBonus(c.realm), field: null };
+      return { kind, title: "Cultivation", rank: realmLabel(c.realm, c.stage), level: clamp(c.realm, 1, 12), proficiency: proficiencyBonus(c.realm), field: null };
     case "bounty": {
       const i = step(power, [1, 100_000_000, 500_000_000, 1_000_000_000, 3_000_000_000]);
       return {
         kind,
         title: "Bounty",
         rank: power > 0 ? `Bounty ฿${fmt(power)} · ${BOUNTY_CLASSES[i] ?? ""}` : "No bounty yet",
+        level: Math.max(1, i),
         proficiency: 2 + Math.max(0, i - 1),
         field: { label: "Bounty (berries)", min: 0, max: POWER_MAX, help: "A pirate's standing is the bounty on their head. Haki and a Devil Fruit are not given at the start: they are gained in play." },
       };
@@ -67,6 +70,7 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
         kind,
         title: "Power Level",
         rank: `Power Level ${fmt(Math.max(1, power))}`,
+        level: 1 + step(power, [100, 10_000, 1_000_000, 100_000_000]),
         proficiency: 2 + step(power, [100, 10_000, 1_000_000, 100_000_000]),
         field: { label: "Power Level", min: 0, max: POWER_MAX, help: "Strength is read as a power level, as a scouter would. Transformations are techniques, not ranks." },
       };
@@ -76,6 +80,7 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
         kind,
         title: "Power",
         rank: `Power ${fmt(total)}`,
+        level: 1 + step(total, [500, 2_000, 10_000, 30_000]),
         proficiency: 2 + step(total, [500, 2_000, 10_000, 30_000]),
         field: { label: "Upgrades (installed parts)", min: 0, max: POWER_MAX, help: "A Transformer grows stronger by holding more Energon and by having equipment or salvaged and newly made parts built into its body by an engineer or mechanic. There are no realms or stages." },
       };
@@ -86,13 +91,14 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
         kind,
         title: "Level",
         rank: `Level ${level} · ${DND_TIERS[step(level, [5, 11, 17])] ?? ""}`,
+        level,
         proficiency: 2 + Math.floor((level - 1) / 4),
         field: { label: "Level", min: 1, max: 20, help: "Fifth-edition levels 1 to 20; the proficiency bonus rises every four levels." },
       };
     }
     case "tiers": {
       const tier = tiers[clamp(c.realm, 1, Math.max(1, tiers.length)) - 1];
-      return { kind, title: "Rank", rank: tier ?? `Rank ${c.realm}`, proficiency: proficiencyBonus(c.realm), field: null };
+      return { kind, title: "Rank", rank: tier ?? `Rank ${c.realm}`, level: clamp(c.realm, 1, 12), proficiency: proficiencyBonus(c.realm), field: null };
     }
   }
 }
@@ -103,11 +109,6 @@ export const HAKI_TYPES = [
   { key: "armament", label: "Armament Haki" },
   { key: "conquerors", label: "Conqueror's Haki" },
 ] as const;
-
-/** Energy a new character starts with: Haki has to be earned, so a One Piece character starts with none. */
-export function startingEnergy(theme: string | null | undefined) {
-  return theme === "onepiece" ? 0 : 10;
-}
 
 export type PirateTraits = { devilFruit: string; haki: string[] };
 
@@ -127,4 +128,47 @@ export function toPirateTraits(raw: unknown): PirateTraits {
 export function pirateTraitsLine(t: PirateTraits) {
   const haki = HAKI_TYPES.filter((h) => t.haki.includes(h.key)).map((h) => h.label);
   return `Devil Fruit: ${t.devilFruit || "none"}. Haki: ${haki.length > 0 ? haki.join(", ") : "not awakened"}.`;
+}
+
+const ROLES = {
+  strength: ["strength", "power"],
+  dexterity: ["dexterity", "speed", "agility"],
+  constitution: ["constitution", "endurance", "durability"],
+} as const;
+
+/** The value of the stat that plays Strength, Dexterity or Constitution in a game, whatever that game calls it. */
+export function roleScore(stats: readonly { label: string; value: number }[], role: keyof typeof ROLES) {
+  const names: readonly string[] = ROLES[role];
+  return stats.find((s) => names.includes(s.label.trim().toLowerCase()))?.value ?? 10;
+}
+
+const mod = (score: number) => Math.floor((score - 10) / 2);
+/** How many times faster a Transformer moves in vehicle mode. */
+export const VEHICLE_SPEED = 3;
+
+/**
+ * Numbers that rise from the stat modifiers in every game: Armor Class and initiative from the Dexterity-like stat,
+ * hit dice and hit points from the Constitution-like stat and level, and movement, which a vehicle mode multiplies.
+ */
+export function combatNumbers(stats: readonly { label: string; value: number }[], level: number, altMode = false) {
+  const dex = mod(roleScore(stats, "dexterity"));
+  const con = mod(roleScore(stats, "constitution"));
+  const lv = Math.max(1, Math.floor(level));
+  const walk = Math.max(10, 30 + 5 * dex);
+  return {
+    armorClass: 10 + dex,
+    initiative: dex,
+    hitDice: `${lv}d8`,
+    /** Added to every hit die rolled. */
+    hitDieBonus: con,
+    /** 20 at the start, plus an average hit die for each further level, plus the Constitution modifier per level. */
+    maxHp: Math.max(1, 20 + 5 * (lv - 1) + con * lv),
+    speed: altMode ? walk * VEHICLE_SPEED : walk,
+  };
+}
+
+/** A Transformer's alternate mode, named by the Dungeon Master (for example "Sports car"). */
+export function altModeName(raw: unknown) {
+  const v = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>)["alt_mode_name"] : "";
+  return typeof v === "string" ? v.trim().slice(0, 60) : "";
 }

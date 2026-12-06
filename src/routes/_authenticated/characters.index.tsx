@@ -17,7 +17,6 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { myCharactersQuery } from "@/lib/data";
 import { randomName } from "@/lib/names";
-import { startingEnergy } from "@/lib/power";
 import {
   ATTRIBUTES,
   MARTIAL_PATHS,
@@ -165,7 +164,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
         <DialogHeader>
           <DialogTitle>Forge a new character</DialogTitle>
           <DialogDescription>
-            Every character begins with {START_HP} {system?.hp_label ?? "HP"} and {startingEnergy(theme) > 0 ? `${START_KI} ` : "no "}{system?.energy_label ?? "Ki"}{system ? "." : ` as a ${realmLabel(1, 1)}.`}{theme === "onepiece" ? " Haki and a Devil Fruit are gained during play." : ""}
+            Every character begins with {START_HP} {system?.hp_label ?? "HP"} and {START_KI} {system?.energy_label ?? "Ki"}{system ? "." : ` as a ${realmLabel(1, 1)}.`}{theme === "onepiece" ? " Haki and a Devil Fruit are gained during play." : ""}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">

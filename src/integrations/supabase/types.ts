@@ -209,6 +209,7 @@ export type Database = {
       }
       characters: {
         Row: {
+          alt_mode: boolean
           backstory: string
           body_weight: number
           campaign_id: string | null
@@ -251,6 +252,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          alt_mode?: boolean
           backstory?: string
           body_weight?: number
           campaign_id?: string | null
@@ -292,6 +294,7 @@ export type Database = {
           wisdom?: number
         }
         Update: {
+          alt_mode?: boolean
           backstory?: string
           body_weight?: number
           campaign_id?: string | null
