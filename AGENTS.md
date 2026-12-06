@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Murim app rules
+- Game rules (caps, starting values, realms, dice, Ki spending) live as pure functions in `src/lib/game.ts` with tests in `src/test/game.test.ts`: UI and data code import them, so a rule changes in one place.
+- Signed-in data access goes through the browser client in `src/lib/data.ts`; authorization is enforced in the database (RLS plus the `guard_character_*` triggers), never only in the UI.
+- A character's list data (techniques, shadows, inventory, bonds, factions) is stored as JSON columns on `characters`: one row per sheet keeps live sync to a single update.
+- Player-vs-Dungeon-Master permissions on a character are decided by `guard_character_update`; a new locked field must be added there as well as hidden in the sheet.
+- Campaign screens call `useCampaignRealtime(campaignId)` once per page and use query keys starting `["campaign", id]` or `["campaign-characters", id]`, which that hook refreshes.
+- The app is dark-only; colors and fonts are tokens in `src/styles.css` (`gold`, `crimson`, `violet`, `hp`, `ki`).

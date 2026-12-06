@@ -1,23 +1,90 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import hero from "@/assets/hero-murim.jpg";
+import { Seal } from "@/components/murim/brand";
+
+const DESCRIPTION =
+  "Forge assassins, climb twelve cultivation realms, command a shadow army and play live with your Dungeon Master.";
+
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Murim: King of Assassins — Tabletop RPG Companion" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Murim: King of Assassins" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
+const FEATURES = [
+  ["境", "Twelve realms", "Rise from Third-Rate Warrior to King of Assassins, four stages at a time."],
+  ["氣", "HP and Ki", "Living bars that track every wound and every technique you unleash."],
+  ["影", "Shadow army", "Extract the fallen, summon them with Ki and command your legion."],
+  ["骰", "5e dice", "Advantage, disadvantage, ability checks and criticals, shared with the table."],
+  ["令", "Missions and atlas", "Contracts, sects and forbidden places, revealed by your Dungeon Master."],
+  ["戰", "Live campaigns", "Join with an invite code. Every change reaches the whole table at once."],
+] as const;
+
 function Index() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <main>
+      <section className="relative isolate overflow-hidden">
+        <img
+          src={hero}
+          alt="A hooded assassin on a temple roof beneath a crimson moon, shadow soldiers rising behind him"
+          width={1792}
+          height={1008}
+          fetchPriority="high"
+          className="absolute inset-0 -z-10 size-full object-cover object-[30%_top]"
+        />
+        <div className="absolute inset-0 -z-10 bg-linear-to-b from-background/30 via-background/40 to-background" />
+        <div className="mx-auto flex min-h-[88vh] max-w-6xl flex-col justify-end px-5 pb-16 pt-24 sm:px-8">
+          <div className="flex items-center gap-3">
+            <Seal />
+            <p className="font-hanzi text-2xl text-gold">暗殺之王</p>
+          </div>
+          <h1 className="mt-4 max-w-3xl text-4xl font-bold leading-tight sm:text-6xl">
+            <span className="text-gilded">Murim:</span> King of Assassins
+          </h1>
+          <p className="mt-4 max-w-xl text-lg text-foreground/85">
+            The companion for your table. Forge a killer, cultivate through the realms, and let the shadows answer when
+            you call.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link
+              to="/characters"
+              className="rounded-md bg-primary px-6 py-3 font-display text-sm uppercase tracking-widest text-primary-foreground shadow-(--shadow-ember) transition-colors hover:bg-primary/85"
+            >
+              Enter the Murim
+            </Link>
+            <Link
+              to="/campaigns"
+              className="rounded-md border border-gold/50 bg-background/50 px-6 py-3 font-display text-sm uppercase tracking-widest text-gold backdrop-blur-sm transition-colors hover:bg-accent"
+            >
+              Join a campaign
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-8">
+        <h2 className="text-center text-sm uppercase tracking-[0.3em] text-gold">Everything at the table</h2>
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {FEATURES.map(([hanzi, title, body]) => (
+            <li key={title} className="panel p-5">
+              <span aria-hidden="true" className="font-hanzi text-4xl text-crimson">
+                {hanzi}
+              </span>
+              <h3 className="mt-2 text-lg">{title}</h3>
+              <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
   );
 }

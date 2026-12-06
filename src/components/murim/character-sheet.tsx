@@ -1,0 +1,749 @@
+import { Lock, Minus, Plus, Trash2 } from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+
+import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
+import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
+import { Button } from "@/components/ui/button";
+import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCharacterUpdate } from "@/hooks/use-character-update";
+import type { Character, CharacterPatch } from "@/lib/data";
+import {
+  ATTRIBUTES,
+  MARTIAL_PATHS,
+  MAX_HP_CAP,
+  MAX_KI_CAP,
+  REALMS,
+  SHADOW_RANKS,
+  STAGES,
+  abilityMod,
+  affinityLabel,
+  applyDelta,
+  clamp,
+  formatMod,
+  parseDice,
+  pathInfo,
+  realmLabel,
+  spendKi,
+  type Bond,
+  type FactionRep,
+  type Item,
+  type ItemKind,
+  type Shadow,
+  type Technique,
+} from "@/lib/game";
+
+type Save = (patch: CharacterPatch) => Promise<void>;
+type TabProps = { c: Character; save: Save; canEdit: boolean; canEditCore: boolean };
+
+const newId = () => crypto.randomUUID();
+const num = (form: FormData, key: string, fallback = 0) => {
+  const v = Number(form.get(key));
+  return Number.isFinite(v) ? v : fallback;
+};
+const text = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
+
+function Vital({
+  label,
+  tone,
+  value,
+  max,
+  cap,
+  minMax,
+  down,
+  up,
+  canEdit,
+  canEditCore,
+  onChange,
+  onMax,
+}: {
+  label: string;
+  tone: "hp" | "ki";
+  value: number;
+  max: number;
+  cap: number;
+  minMax: number;
+  down: string;
+  up: string;
+  canEdit: boolean;
+  canEditCore: boolean;
+  onChange: (value: number) => void;
+  onMax: (max: number) => void;
+}) {
+  const [amount, setAmount] = useState(5);
+  const step = (delta: number) => onChange(applyDelta(value, delta, max));
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+        <p className="font-display text-sm uppercase tracking-[0.2em] text-gold">{label}</p>
+        <p className="font-display tabular-nums">
+          <span data-testid={`${tone}-value`} className="text-2xl">
+            {value.toLocaleString()}
+          </span>
+          <span className="text-muted-foreground"> / {max.toLocaleString()}</span>
+        </p>
+      </div>
+      <Meter value={value} max={max} tone={tone} label={label} />
+      {canEdit ? (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button size="icon" variant="outline" aria-label={`${label} minus 1`} onClick={() => step(-1)}>
+            <Minus />
+          </Button>
+          <Button size="icon" variant="outline" aria-label={`${label} plus 1`} onClick={() => step(1)}>
+            <Plus />
+          </Button>
+          <input
+            type="number"
+            min={1}
+            aria-label={`${label} amount`}
+            value={amount}
+            onChange={(e) => setAmount(Math.max(1, Number(e.target.value) || 1))}
+            className="field w-24 tabular-nums"
+          />
+          <Button variant="destructive" onClick={() => step(-amount)}>
+            {down}
+          </Button>
+          <Button variant="secondary" onClick={() => step(amount)}>
+            {up}
+          </Button>
+          <Button variant="ghost" onClick={() => onChange(max)}>
+            Restore
+          </Button>
+        </div>
+      ) : null}
+      {canEditCore ? (
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          Maximum {label} (up to {cap.toLocaleString()})
+          <NumField label={`Maximum ${label}`} value={max} min={minMax} max={cap} onCommit={onMax} className="w-28" />
+        </label>
+      ) : null}
+    </div>
+  );
+}
+
+function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Panel title="Vitality" hanzi="氣">
+        <div className="space-y-6">
+          <Vital
+            label="HP"
+            tone="hp"
+            value={c.hp}
+            max={c.max_hp}
+            cap={MAX_HP_CAP}
+            minMax={1}
+            down="Damage"
+            up="Heal"
+            canEdit={canEdit}
+            canEditCore={canEditCore}
+            onChange={(hp) => void save({ hp })}
+            onMax={(max_hp) => void save({ max_hp, hp: Math.min(c.hp, max_hp) })}
+          />
+          <Vital
+            label="Ki"
+            tone="ki"
+            value={c.ki}
+            max={c.max_ki}
+            cap={MAX_KI_CAP}
+            minMax={0}
+            down="Spend"
+            up="Recover"
+            canEdit={canEdit}
+            canEditCore={canEditCore}
+            onChange={(ki) => void save({ ki })}
+            onMax={(max_ki) => void save({ max_ki, ki: Math.min(c.ki, max_ki) })}
+          />
+        </div>
+      </Panel>
+
+      <Panel title="Cultivation" hanzi="境">
+        <p className="mb-3 font-display text-lg text-foreground">{realmLabel(c.realm, c.stage)}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-xs uppercase tracking-wider text-muted-foreground">
+            Realm
+            <select
+              className="field mt-1"
+              value={c.realm}
+              disabled={!canEditCore}
+              onChange={(e) => void save({ realm: Number(e.target.value) })}
+            >
+              {REALMS.map((r, i) => (
+                <option key={r} value={i + 1}>
+                  {i + 1}. {r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs uppercase tracking-wider text-muted-foreground">
+            Stage
+            <select
+              className="field mt-1"
+              value={c.stage}
+              disabled={!canEditCore}
+              onChange={(e) => void save({ stage: Number(e.target.value) })}
+            >
+              {STAGES.map((s, i) => (
+                <option key={s} value={i + 1}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="mt-5 space-y-4">
+          {(
+            [
+              ["fighting_mastery", "Fighting mastery", "gold"],
+              ["shadow_mastery", "Shadow mastery", "violet"],
+            ] as const
+          ).map(([key, label, tone]) => (
+            <div key={key} className="space-y-1.5">
+              <div className="flex items-center justify-between text-sm">
+                <span>{label}</span>
+                <span className="font-display tabular-nums text-gold">{Number(c[key]).toFixed(1)}%</span>
+              </div>
+              {canEditCore ? (
+                <Slider
+                  aria-label={label}
+                  key={`${key}-${c[key]}`}
+                  defaultValue={[Number(c[key])]}
+                  min={0}
+                  max={100}
+                  step={0.5}
+                  onValueCommit={(v) => void save({ [key]: v[0] ?? 0 })}
+                />
+              ) : (
+                <Meter value={Number(c[key])} max={100} tone={tone} label={label} />
+              )}
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title="Attributes" hanzi="體">
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 lg:grid-cols-3 xl:grid-cols-6">
+          {ATTRIBUTES.map((a) => (
+            <div key={a.key} className="rounded-md border border-border bg-background/50 p-2 text-center">
+              <p className="text-xs tracking-widest text-muted-foreground">{a.short}</p>
+              <p className="font-display text-2xl text-gold">{formatMod(abilityMod(c[a.key]))}</p>
+              {canEditCore ? (
+                <NumField
+                  label={a.label}
+                  value={c[a.key]}
+                  min={1}
+                  max={30}
+                  onCommit={(v) => void save({ [a.key]: v })}
+                  className="mt-1 h-8 px-1 text-center"
+                />
+              ) : (
+                <p className="text-sm tabular-nums">{c[a.key]}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title="Identity" hanzi="名">
+        <div className="space-y-3">
+          <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+            Name
+            <EditableText label="Name" value={c.name} disabled={!canEdit} onCommit={(name) => name && void save({ name })} className="mt-1" />
+          </label>
+          <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+            Title
+            <EditableText label="Title" value={c.title} disabled={!canEdit} onCommit={(title) => void save({ title })} className="mt-1" placeholder="e.g. The Midnight Blade" />
+          </label>
+          <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+            Martial path
+            <select
+              className="field mt-1"
+              value={c.martial_path}
+              disabled={!canEditCore}
+              onChange={(e) => void save({ martial_path: e.target.value })}
+            >
+              {MARTIAL_PATHS.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+            Backstory
+            <textarea
+              key={c.backstory}
+              aria-label="Backstory"
+              defaultValue={c.backstory}
+              disabled={!canEdit}
+              rows={4}
+              className="field mt-1 h-auto py-2"
+              onBlur={(e) => {
+                if (e.currentTarget.value !== c.backstory) void save({ backstory: e.currentTarget.value });
+              }}
+            />
+          </label>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+function AddForm({ children, onAdd, label }: { children: ReactNode; onAdd: (form: FormData) => void; label: string }) {
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    onAdd(new FormData(e.currentTarget));
+    e.currentTarget.reset();
+  };
+  return (
+    <form onSubmit={submit} className="mt-4 grid gap-2 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
+      {children}
+      <Button type="submit" variant="secondary">
+        {label}
+      </Button>
+    </form>
+  );
+}
+
+function TechniquesTab({ c, save, canEdit, userId }: TabProps & { userId: string }) {
+  const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
+
+  const use = async (t: Technique) => {
+    const spent = spendKi(c.ki, t.kiCost);
+    if (!spent.ok) {
+      toast.error(`Not enough Ki for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
+      return;
+    }
+    await save({ ki: spent.ki });
+    const dice = parseDice(t.damage);
+    if (dice) {
+      const r = await roll(dice, t.name);
+      toast.success(`${t.name}: ${r.total} damage`, { description: `${r.expression} ${r.detail} · ${t.kiCost} Ki spent` });
+    } else {
+      toast.success(`${t.name} unleashed`, { description: `${t.kiCost} Ki spent` });
+    }
+  };
+
+  return (
+    <Panel title="Martial techniques" hanzi="技" action={<span className="text-sm tabular-nums text-ki">Ki {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
+      {c.techniques.length === 0 ? <EmptyNote>No techniques learned yet.</EmptyNote> : null}
+      <ul className="space-y-2">
+        {c.techniques.map((t) => (
+          <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-background/50 p-3">
+            <div className="min-w-0">
+              <p className="truncate font-display text-base">{t.name}</p>
+              <p className="text-sm text-muted-foreground">{t.description}</p>
+              <p className="mt-1 text-xs">
+                <span className="text-ki">{t.kiCost} Ki</span>
+                {t.damage ? <span className="text-muted-foreground"> · Damage {t.damage}</span> : null}
+              </p>
+            </div>
+            {canEdit ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <Button onClick={() => void use(t)} disabled={t.kiCost > c.ki}>
+                  Use
+                </Button>
+                <Button size="icon" variant="ghost" aria-label={`Forget ${t.name}`} onClick={() => void save({ techniques: c.techniques.filter((x) => x.id !== t.id) })}>
+                  <Trash2 />
+                </Button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {canEdit ? (
+        <AddForm
+          label="Learn technique"
+          onAdd={(f) => {
+            const name = text(f, "name");
+            if (!name) return;
+            void save({
+              techniques: [
+                ...c.techniques,
+                { id: newId(), name, description: text(f, "description"), kiCost: clamp(num(f, "kiCost"), 0, MAX_KI_CAP), damage: text(f, "damage") },
+              ],
+            });
+          }}
+        >
+          <input name="name" required aria-label="Technique name" placeholder="Technique name" className="field" />
+          <input name="description" aria-label="Technique description" placeholder="Description" className="field" />
+          <input name="kiCost" type="number" min={0} max={MAX_KI_CAP} defaultValue={2} aria-label="Ki cost" className="field" />
+          <input name="damage" aria-label="Damage dice" placeholder="Damage, e.g. 2d6+3" className="field" />
+        </AddForm>
+      ) : null}
+    </Panel>
+  );
+}
+
+function ShadowsTab({ c, save, canEdit }: TabProps) {
+  const summoned = c.shadows.filter((s) => s.summoned);
+  const power = summoned.reduce((sum, s) => sum + s.power, 0);
+
+  const toggle = (s: Shadow) => {
+    if (s.summoned) {
+      void save({ shadows: c.shadows.map((x) => (x.id === s.id ? { ...x, summoned: false } : x)) });
+      return;
+    }
+    const spent = spendKi(c.ki, s.kiCost);
+    if (!spent.ok) {
+      toast.error(`Not enough Ki to summon ${s.name}: it needs ${s.kiCost}, you have ${c.ki}.`);
+      return;
+    }
+    void save({ ki: spent.ki, shadows: c.shadows.map((x) => (x.id === s.id ? { ...x, summoned: true } : x)) });
+    toast.success(`Arise, ${s.name}.`, { description: `${s.kiCost} Ki spent` });
+  };
+
+  return (
+    <Panel title="Shadow army" hanzi="影" action={<span className="text-sm tabular-nums text-ki">Ki {c.ki.toLocaleString()}</span>}>
+      <dl className="mb-4 grid grid-cols-3 gap-2 text-center">
+        {[
+          ["Bound", c.shadows.length],
+          ["Summoned", summoned.length],
+          ["Field power", power],
+        ].map(([k, v]) => (
+          <div key={k} className="rounded-md border border-border bg-background/50 p-2">
+            <dt className="text-xs uppercase tracking-wider text-muted-foreground">{k}</dt>
+            <dd className="font-display text-xl text-gold tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {c.shadows.length === 0 ? <EmptyNote>No shadows bound. Extract one from a fallen foe.</EmptyNote> : null}
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {c.shadows.map((s) => (
+          <li
+            key={s.id}
+            className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border p-3 ${s.summoned ? "border-violet bg-accent/40" : "border-border bg-background/50"}`}
+          >
+            <div className="min-w-0">
+              <p className="truncate font-display">{s.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {s.rank} · Power {s.power} · <span className="text-ki">{s.kiCost} Ki</span>
+              </p>
+              <p className="text-xs">{s.summoned ? <span className="text-violet">On the field</span> : "In the shadow"}</p>
+            </div>
+            {canEdit ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <Button variant={s.summoned ? "outline" : "default"} onClick={() => toggle(s)}>
+                  {s.summoned ? "Dismiss" : "Summon"}
+                </Button>
+                <Button size="icon" variant="ghost" aria-label={`Release ${s.name}`} onClick={() => void save({ shadows: c.shadows.filter((x) => x.id !== s.id) })}>
+                  <Trash2 />
+                </Button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {canEdit ? (
+        <AddForm
+          label="Extract shadow"
+          onAdd={(f) => {
+            const name = text(f, "name");
+            if (!name) return;
+            void save({
+              shadows: [
+                ...c.shadows,
+                { id: newId(), name, rank: text(f, "rank") || "Soldier", power: clamp(num(f, "power"), 0, 999_999), kiCost: clamp(num(f, "kiCost"), 0, MAX_KI_CAP), summoned: false },
+              ],
+            });
+          }}
+        >
+          <input name="name" required aria-label="Shadow name" placeholder="Shadow name" className="field" />
+          <select name="rank" aria-label="Shadow rank" className="field">
+            {SHADOW_RANKS.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+          <input name="power" type="number" min={0} defaultValue={5} aria-label="Shadow power" className="field" />
+          <input name="kiCost" type="number" min={0} defaultValue={2} aria-label="Summon Ki cost" className="field" />
+        </AddForm>
+      ) : null}
+    </Panel>
+  );
+}
+
+const KIND_LABEL: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: "Spiritual treasures" };
+const CURRENCIES = [
+  ["gold", "Gold taels"],
+  ["silver", "Silver taels"],
+  ["copper", "Copper coins"],
+  ["spirit_stones", "Spirit stones"],
+] as const;
+
+function InventoryTab({ c, save, canEdit, canEditCore }: TabProps) {
+  const patchItem = (id: string, change: Partial<Item>) =>
+    void save({ inventory: c.inventory.map((i) => (i.id === id ? { ...i, ...change } : i)) });
+
+  return (
+    <div className="space-y-4">
+      <Panel title="Currency" hanzi="財">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {CURRENCIES.map(([key, label]) => (
+            <label key={key} className="text-xs uppercase tracking-wider text-muted-foreground">
+              {label}
+              {canEditCore ? (
+                <NumField label={label} value={c[key]} min={0} max={2_000_000_000} onCommit={(v) => void save({ [key]: v })} className="mt-1" />
+              ) : (
+                <span className="mt-1 block font-display text-xl normal-case tracking-normal text-gold tabular-nums">{c[key].toLocaleString()}</span>
+              )}
+            </label>
+          ))}
+        </div>
+      </Panel>
+      {(["equipment", "treasure", "item"] as const).map((kind) => {
+        const items = c.inventory.filter((i) => i.kind === kind);
+        return (
+          <Panel key={kind} title={KIND_LABEL[kind]}>
+            {items.length === 0 ? <EmptyNote>Nothing here yet.</EmptyNote> : null}
+            <ul className="space-y-2">
+              {items.map((i) => (
+                <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background/50 p-3">
+                  <div className="min-w-0">
+                    <p className="truncate">
+                      {i.name} {i.qty > 1 ? <span className="text-muted-foreground">×{i.qty}</span> : null}
+                      {i.equipped ? <span className="ml-2 rounded-sm bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">Equipped</span> : null}
+                    </p>
+                    {i.description ? <p className="text-sm text-muted-foreground">{i.description}</p> : null}
+                  </div>
+                  {canEdit ? (
+                    <div className="flex shrink-0 items-center gap-1">
+                      {kind !== "item" ? (
+                        <Button variant="outline" onClick={() => patchItem(i.id, { equipped: !i.equipped })}>
+                          {i.equipped ? "Unequip" : "Equip"}
+                        </Button>
+                      ) : (
+                        <>
+                          <Button size="icon" variant="outline" aria-label={`One less ${i.name}`} onClick={() => patchItem(i.id, { qty: Math.max(1, i.qty - 1) })}>
+                            <Minus />
+                          </Button>
+                          <Button size="icon" variant="outline" aria-label={`One more ${i.name}`} onClick={() => patchItem(i.id, { qty: i.qty + 1 })}>
+                            <Plus />
+                          </Button>
+                        </>
+                      )}
+                      <Button size="icon" variant="ghost" aria-label={`Discard ${i.name}`} onClick={() => void save({ inventory: c.inventory.filter((x) => x.id !== i.id) })}>
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        );
+      })}
+      {canEdit ? (
+        <Panel title="Add to inventory">
+          <AddForm
+            label="Add"
+            onAdd={(f) => {
+              const name = text(f, "name");
+              if (!name) return;
+              const kind = (["item", "equipment", "treasure"] as const).find((k) => k === text(f, "kind")) ?? "item";
+              void save({
+                inventory: [...c.inventory, { id: newId(), name, kind, qty: clamp(num(f, "qty", 1), 1, 9999), equipped: false, description: text(f, "description") }],
+              });
+            }}
+          >
+            <input name="name" required aria-label="Item name" placeholder="Name" className="field" />
+            <select name="kind" aria-label="Item kind" className="field">
+              <option value="item">Item</option>
+              <option value="equipment">Equipment</option>
+              <option value="treasure">Spiritual treasure</option>
+            </select>
+            <input name="qty" type="number" min={1} defaultValue={1} aria-label="Quantity" className="field" />
+            <input name="description" aria-label="Item description" placeholder="Description" className="field" />
+          </AddForm>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+function StandingRow({
+  name,
+  sub,
+  value,
+  canEdit,
+  onChange,
+  onRemove,
+}: {
+  name: string;
+  sub: string;
+  value: number;
+  canEdit: boolean;
+  onChange: (v: number) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <li className="rounded-md border border-border bg-background/50 p-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <div className="min-w-0">
+          <p className="truncate">{name}</p>
+          <p className="truncate text-xs text-muted-foreground">{sub}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={`text-sm tabular-nums ${value < 0 ? "text-crimson" : "text-gold"}`}>
+            {formatMod(value)} · {affinityLabel(value)}
+          </span>
+          {canEdit ? (
+            <Button size="icon" variant="ghost" aria-label={`Remove ${name}`} onClick={onRemove}>
+              <Trash2 />
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      {canEdit ? (
+        <Slider
+          aria-label={`${name} standing`}
+          key={value}
+          className="mt-3"
+          defaultValue={[value]}
+          min={-100}
+          max={100}
+          step={5}
+          onValueCommit={(v) => onChange(v[0] ?? 0)}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+function BondsTab({ c, save, canEdit }: TabProps) {
+  const setBond = (id: string, change: Partial<Bond>) =>
+    void save({ relationships: c.relationships.map((b) => (b.id === id ? { ...b, ...change } : b)) });
+  const setFaction = (id: string, change: Partial<FactionRep>) =>
+    void save({ factions: c.factions.map((f) => (f.id === id ? { ...f, ...change } : f)) });
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Panel title="NPC relationships" hanzi="緣">
+        {c.relationships.length === 0 ? <EmptyNote>No bonds recorded.</EmptyNote> : null}
+        <ul className="space-y-2">
+          {c.relationships.map((b) => (
+            <StandingRow
+              key={b.id}
+              name={b.name}
+              sub={b.role}
+              value={b.affinity}
+              canEdit={canEdit}
+              onChange={(affinity) => setBond(b.id, { affinity })}
+              onRemove={() => void save({ relationships: c.relationships.filter((x) => x.id !== b.id) })}
+            />
+          ))}
+        </ul>
+        {canEdit ? (
+          <AddForm
+            label="Add NPC"
+            onAdd={(f) => {
+              const name = text(f, "name");
+              if (name) void save({ relationships: [...c.relationships, { id: newId(), name, role: text(f, "role"), affinity: 0 }] });
+            }}
+          >
+            <input name="name" required aria-label="NPC name" placeholder="NPC name" className="field" />
+            <input name="role" aria-label="NPC role" placeholder="Role, e.g. Sect elder" className="field" />
+          </AddForm>
+        ) : null}
+      </Panel>
+      <Panel title="Faction reputation" hanzi="派">
+        {c.factions.length === 0 ? <EmptyNote>No faction knows your name yet.</EmptyNote> : null}
+        <ul className="space-y-2">
+          {c.factions.map((f) => (
+            <StandingRow
+              key={f.id}
+              name={f.name}
+              sub="Faction"
+              value={f.reputation}
+              canEdit={canEdit}
+              onChange={(reputation) => setFaction(f.id, { reputation })}
+              onRemove={() => void save({ factions: c.factions.filter((x) => x.id !== f.id) })}
+            />
+          ))}
+        </ul>
+        {canEdit ? (
+          <AddForm
+            label="Add faction"
+            onAdd={(f) => {
+              const name = text(f, "name");
+              if (name) void save({ factions: [...c.factions, { id: newId(), name, reputation: 0 }] });
+            }}
+          >
+            <input name="name" required aria-label="Faction name" placeholder="Faction name" className="field" />
+          </AddForm>
+        ) : null}
+      </Panel>
+    </div>
+  );
+}
+
+export function CharacterSheet({
+  character: c,
+  userId,
+  canEdit,
+  canEditCore,
+}: {
+  character: Character;
+  userId: string;
+  /** Owner or the campaign's Dungeon Master. */
+  canEdit: boolean;
+  /** May change statistics: the Dungeon Master, or the owner while outside any campaign. */
+  canEditCore: boolean;
+}) {
+  const save = useCharacterUpdate(c);
+  const path = pathInfo(c.martial_path);
+  const props: TabProps = { c, save, canEdit, canEditCore };
+
+  return (
+    <div className="space-y-4">
+      <header className="panel grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 p-4 sm:p-5">
+        <div aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-md border border-gold/40 bg-primary font-hanzi text-4xl text-primary-foreground shadow-(--shadow-ember)">
+          {path.hanzi}
+        </div>
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl text-gilded sm:text-3xl">{c.name}</h1>
+          <p className="truncate text-sm text-muted-foreground">
+            {c.title ? `${c.title} · ` : ""}
+            {path.name} · {realmLabel(c.realm, c.stage)}
+          </p>
+          {canEdit && !canEditCore ? (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Lock className="size-3 shrink-0" /> Statistics, realm, mastery and currency are set by your Dungeon Master.
+            </p>
+          ) : null}
+        </div>
+      </header>
+
+      <Tabs defaultValue="core">
+        <TabsList className="h-auto w-full flex-wrap justify-start">
+          <TabsTrigger value="core">Core</TabsTrigger>
+          <TabsTrigger value="techniques">Techniques</TabsTrigger>
+          <TabsTrigger value="shadows">Shadows</TabsTrigger>
+          <TabsTrigger value="inventory">Inventory</TabsTrigger>
+          <TabsTrigger value="bonds">Bonds</TabsTrigger>
+          <TabsTrigger value="dice">Dice</TabsTrigger>
+        </TabsList>
+        <TabsContent value="core">
+          <CoreTab {...props} />
+        </TabsContent>
+        <TabsContent value="techniques">
+          <TechniquesTab {...props} userId={userId} />
+        </TabsContent>
+        <TabsContent value="shadows">
+          <ShadowsTab {...props} />
+        </TabsContent>
+        <TabsContent value="inventory">
+          <InventoryTab {...props} />
+        </TabsContent>
+        <TabsContent value="bonds">
+          <BondsTab {...props} />
+        </TabsContent>
+        <TabsContent value="dice">
+          <Panel title="Dice" hanzi="骰">
+            <DiceRoller userId={userId} campaignId={c.campaign_id} roller={c.name} character={c} />
+          </Panel>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

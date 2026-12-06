@@ -1,0 +1,188 @@
+// Browser-side data access. Every read and write goes through the signed-in user's
+// session, so the database's access rules decide what is allowed.
+import { queryOptions } from "@tanstack/react-query";
+import { notFound } from "@tanstack/react-router";
+
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import type { Bond, FactionRep, Item, Shadow, Technique } from "@/lib/game";
+
+type CharacterRow = Tables<"characters">;
+export type Character = Omit<
+  CharacterRow,
+  "techniques" | "shadows" | "inventory" | "relationships" | "factions"
+> & {
+  techniques: Technique[];
+  shadows: Shadow[];
+  inventory: Item[];
+  relationships: Bond[];
+  factions: FactionRep[];
+};
+export type CharacterPatch = Partial<Omit<Character, "id" | "owner_id" | "created_at" | "updated_at">>;
+export type Campaign = Tables<"campaigns">;
+export type Mission = Tables<"missions">;
+export type Location = Tables<"locations">;
+export type Combatant = Tables<"combatants">;
+export type DiceRoll = Tables<"dice_rolls">;
+export type Member = { user_id: string; display_name: string };
+
+const asCharacter = (row: CharacterRow) => row as unknown as Character;
+
+function fail(error: { message: string } | null): asserts error is null {
+  if (error) throw new Error(error.message);
+}
+
+export const myCharactersQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["characters", "mine", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("characters")
+        .select("*")
+        .eq("owner_id", userId)
+        .order("created_at", { ascending: true });
+      fail(error);
+      return (data ?? []).map(asCharacter);
+    },
+  });
+
+export const characterQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["character", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("characters").select("*").eq("id", id).maybeSingle();
+      if (error || !data) throw notFound();
+      return asCharacter(data);
+    },
+  });
+
+export const campaignsQuery = () =>
+  queryOptions({
+    queryKey: ["campaigns"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("campaigns").select("*").order("created_at");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const campaignQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["campaign", id, "info"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("campaigns").select("*").eq("id", id).maybeSingle();
+      if (error || !data) throw notFound();
+      return data;
+    },
+  });
+
+export const campaignCharactersQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign-characters", campaignId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("characters")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("name");
+      fail(error);
+      return (data ?? []).map(asCharacter);
+    },
+  });
+
+export const membersQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "members"],
+    queryFn: async (): Promise<Member[]> => {
+      const { data, error } = await supabase
+        .from("campaign_members")
+        .select("user_id")
+        .eq("campaign_id", campaignId);
+      fail(error);
+      const ids = (data ?? []).map((m) => m.user_id);
+      if (ids.length === 0) return [];
+      const profiles = await supabase.from("profiles").select("id, display_name").in("id", ids);
+      fail(profiles.error);
+      return (profiles.data ?? []).map((p) => ({ user_id: p.id, display_name: p.display_name }));
+    },
+  });
+
+export const missionsQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "missions"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("missions")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("created_at", { ascending: false });
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const locationsQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "locations"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("locations")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("region")
+        .order("name");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const combatantsQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "combatants"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("combatants")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("initiative", { ascending: false })
+        .order("created_at");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const rollsQuery = (scope: { campaignId: string } | { userId: string }) =>
+  queryOptions({
+    queryKey: "campaignId" in scope ? ["campaign", scope.campaignId, "rolls"] : ["rolls", scope.userId],
+    queryFn: async () => {
+      const base = supabase.from("dice_rolls").select("*");
+      const filtered =
+        "campaignId" in scope
+          ? base.eq("campaign_id", scope.campaignId)
+          : base.eq("user_id", scope.userId).is("campaign_id", null);
+      const { data, error } = await filtered.order("created_at", { ascending: false }).limit(25);
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export async function updateCharacter(id: string, patch: CharacterPatch) {
+  const { error } = await supabase
+    .from("characters")
+    .update(patch as never)
+    .eq("id", id);
+  fail(error);
+}
+
+export async function logRoll(roll: {
+  user_id: string;
+  campaign_id: string | null;
+  roller: string;
+  label: string;
+  expression: string;
+  total: number;
+  detail: string;
+}) {
+  const { error } = await supabase.from("dice_rolls").insert(roll);
+  fail(error);
+}
