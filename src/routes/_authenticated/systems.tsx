@@ -12,7 +12,7 @@ import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { redeemAdminCode } from "@/lib/admin.functions";
 import { isAdminQuery, ruleSetUnlockQuery, systemsQuery } from "@/lib/data";
-import { RULE_SET_UNLOCK_PRICE, canCreateRuleSets } from "@/lib/game";
+import { PUBLIC_RULE_SET_PRICE, RULE_SET_UNLOCK_PRICE, canCreateRuleSets } from "@/lib/game";
 
 export const Route = createFileRoute("/_authenticated/systems")({
   head: () => ({
@@ -44,10 +44,14 @@ const splitList = (value: FormDataEntryValue | null, max: number) =>
 function SystemsPage() {
   const user = useUser();
   const queryClient = useQueryClient();
-  const { data: systems } = useSuspenseQuery(systemsQuery());
+  const { checkout } = Route.useSearch();
+  // After paying to publish, the change arrives a moment later: keep checking for a short while.
+  const { data: systems } = useSuspenseQuery({
+    ...systemsQuery(),
+    refetchInterval: checkout === "published" ? 3000 : false,
+  });
   const admin = useQuery(isAdminQuery(user.id));
   const redeem = useServerFn(redeemAdminCode);
-  const { checkout } = Route.useSearch();
   const justPaid = checkout === "success";
   // After paying, the purchase arrives a moment later: keep checking until it shows.
   const unlock = useQuery({
@@ -90,6 +94,21 @@ function SystemsPage() {
     }
     form.reset();
     toast.success(`${name} created`);
+    await queryClient.invalidateQueries({ queryKey: ["systems"] });
+  };
+
+  const publish = (systemId: string) =>
+    openCheckout({
+      priceId: PUBLIC_RULE_SET_PRICE,
+      userId: user.id,
+      email: user.email,
+      systemId,
+      successPath: "/systems?checkout=published",
+    }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Checkout could not open."));
+
+  const setPublic = async (systemId: string, isPublic: boolean) => {
+    const { error } = await supabase.from("game_systems").update({ is_public: isPublic }).eq("id", systemId);
+    if (error) toast.error(error.message);
     await queryClient.invalidateQueries({ queryKey: ["systems"] });
   };
 
@@ -213,6 +232,33 @@ function SystemsPage() {
               <p className="mt-1 text-xs text-muted-foreground">
                 Ranks: <span className="text-foreground">{s.tiers.join(" → ")}</span>
               </p>
+            ) : null}
+            {s.is_public && !s.is_builtin ? (
+              <p className="mt-3 text-xs text-gold">Public: every player on DND Plus can use this rule set.</p>
+            ) : null}
+            {s.owner_id === user.id && !s.is_builtin ? (
+              <div className="mt-3 border-t border-border pt-3">
+                {s.is_public ? (
+                  <Button size="sm" variant="secondary" onClick={() => void setPublic(s.id, false)}>
+                    Make private again
+                  </Button>
+                ) : admin.data ? (
+                  <Button size="sm" variant="secondary" onClick={() => void setPublic(s.id, true)}>
+                    Make public (free for admins)
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="secondary" disabled={loading} onClick={() => void publish(s.id)}>
+                    Make public for $25
+                  </Button>
+                )}
+                {s.is_public ? null : (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Please note: this rule set is private to your campaigns. Making it public so every player can use it
+                    costs an extra <span className="text-gold">$25, paid once for this rule set</span>, on top of the
+                    $9.99 unlock. Taking it private again does not refund the fee.
+                  </p>
+                )}
+              </div>
             ) : null}
           </li>
         ))}

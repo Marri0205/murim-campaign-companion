@@ -8,7 +8,7 @@ export function usePaddleCheckout() {
   const [loading, setLoading] = useState(false);
   const resolve = useServerFn(resolvePaddlePrice);
 
-  const openCheckout = async (options: { priceId: string; userId: string; email: string; successPath: string }) => {
+  const openCheckout = async (options: { priceId: string; userId: string; email: string; successPath: string; systemId?: string }) => {
     setLoading(true);
     try {
       const paddle = await initializePaddle();
@@ -16,7 +16,7 @@ export function usePaddleCheckout() {
       paddle.Checkout.open({
         items: [{ priceId, quantity: 1 }],
         ...(options.email ? { customer: { email: options.email } } : {}),
-        customData: { userId: options.userId },
+        customData: { userId: options.userId, ...(options.systemId ? { systemId: options.systemId } : {}) },
         settings: {
           displayMode: "overlay",
           successUrl: `${window.location.origin}${options.successPath}`,

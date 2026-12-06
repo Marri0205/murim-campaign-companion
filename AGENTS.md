@@ -47,3 +47,5 @@ use the editor.
 - The live map is the single `campaign_maps` row; `saved_maps` holds Dungeon Master copies (terrain plus a JSON snapshot of hidden things) that are copied back on load, so realtime stays on one row.
 - Mount and summon tokens point at their character through `map_tokens.owner_character_id` (`character_id` stays unique for the character's own token); player move rights are RLS policies on that column.
 - `campaign_activity` is written only by the `characters_log_additions` trigger; a new JSON list on `characters` must be added there to show in the Dungeon Master's log.
+- The site is "DND Plus"; its built-in games are `GAMES` in `src/lib/games.ts`, each a `game_systems` row with `is_builtin` and a `theme` whose colors are the `:root[data-game]` blocks in `src/styles.css`, applied by `useGameTheme`: a new game needs all three.
+- `purchases` is written only by the signed payment webhook (`src/routes/api/public/payments/webhook.ts`); paid rights are checked in the database (`has_rule_set_unlock` in the insert policy, `guard_game_system_public` for publishing), so the browser can never grant itself one.
