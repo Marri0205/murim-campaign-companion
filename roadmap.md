@@ -42,3 +42,4 @@
 - [ ] Complete a real test payment for the solo pass in the preview (test card) — only the owner can type into the payment form
 - [x] Each campaign belongs to one game picked when it is made; only that game's characters and worlds can be used in it
 - [x] Generate button for a character's name, in the style of its game (plain names for custom games)
+- [x] More One Piece races, all from the original series
