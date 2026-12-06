@@ -5,3 +5,4 @@
 - Messages and contacts refresh by polling (`refetchInterval`), not realtime: keeps the realtime setup limited to campaign tables.
 - A campaign belongs to one game through `campaigns.system_id` (null is Murim, like characters); `guard_character_campaign_game` refuses characters of another game for everyone, and screens use `fitsCampaign()`/`gameOf()` in `src/lib/games.ts`: games never mix.
 - Character name generators are per game in `src/lib/names.ts` (`randomName(theme)`; unknown or custom themes get plain names): a new built-in game adds its style there.
+- How a character grows stronger is `standing(theme, character)` in `src/lib/power.ts` (rank text and proficiency; `characters.power` is the per-game number, locked in `guard_character_update`): only Murim has realms and stages, so sheets and server rolls read rank and proficiency from it, never from `realm` directly.

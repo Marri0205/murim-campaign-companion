@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { systemsQuery, type Character, type GameSystem } from "@/lib/data";
-import { ATTRIBUTES, STAGES, clamp, pathInfo, realmLabel } from "@/lib/game";
+import { ATTRIBUTES, pathInfo } from "@/lib/game";
+import { standing, type Standing } from "@/lib/power";
 
 export type SheetRules = {
   system: GameSystem | null;
@@ -11,6 +12,8 @@ export type SheetRules = {
   badge: string;
   pathName: string;
   rank: string;
+  /** How this character grows stronger in its game. */
+  power: Standing;
   stats: { key: string; label: string; short: string; value: number }[];
 };
 
@@ -25,18 +28,20 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
       energyLabel: "Ki",
       badge: path.hanzi,
       pathName: path.name,
-      rank: realmLabel(c.realm, c.stage),
+      rank: standing("murim", c).rank,
+      power: standing("murim", c),
       stats: ATTRIBUTES.map((a) => ({ key: a.key, label: a.label, short: a.short, value: c[a.key] })),
     };
   }
-  const tier = system.tiers[clamp(c.realm, 1, Math.max(1, system.tiers.length)) - 1];
+  const power = standing(system.is_builtin ? system.theme : "custom", c, system.tiers);
   return {
     system,
     hpLabel: system.hp_label,
     energyLabel: system.energy_label,
     badge: system.name.slice(0, 1).toUpperCase(),
     pathName: system.name,
-    rank: tier ? `${tier} · ${STAGES[clamp(c.stage, 1, 4) - 1] ?? ""} Stage` : `Rank ${c.realm}`,
+    rank: power.rank,
+    power,
     stats: system.stats.map((s) => ({
       key: s.key,
       label: s.label,

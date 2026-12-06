@@ -132,6 +132,7 @@ function Vital({
 function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const raceTheme = rules.system ? rules.system.theme : "murim";
   const tiers = rules.system && rules.system.tiers.length > 0 ? rules.system.tiers : REALMS;
+  const power = rules.power;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Vitality" hanzi="氣">
@@ -167,11 +168,12 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
         </div>
       </Panel>
 
-      <Panel title="Cultivation" hanzi="境">
+      <Panel title={power.title} hanzi={power.kind === "realm" ? "境" : "力"}>
         <p className="mb-3 font-display text-lg text-foreground">{rules.rank}</p>
-        <div className="grid grid-cols-2 gap-3">
+        {power.kind === "realm" || power.kind === "tiers" ? (
+          <div className="grid grid-cols-2 gap-3">
           <label className="text-xs uppercase tracking-wider text-muted-foreground">
-            Realm
+            {power.kind === "realm" ? "Realm" : "Rank"}
             <select
               className="field mt-1"
               value={c.realm}
@@ -185,6 +187,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
               ))}
             </select>
           </label>
+{power.kind === "realm" ? (
           <label className="text-xs uppercase tracking-wider text-muted-foreground">
             Stage
             <select
@@ -200,7 +203,27 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
               ))}
             </select>
           </label>
-        </div>
+            ) : null}
+          </div>
+        ) : null}
+        {power.field ? (
+          <div className="space-y-2">
+            {power.kind === "upgrades" ? (
+              <p className="text-sm tabular-nums text-muted-foreground">
+                {rules.energyLabel} reserve <span className="text-foreground">{c.max_ki.toLocaleString("en-US")}</span> + upgrades{" "}
+                <span className="text-foreground">{Number(c.power).toLocaleString("en-US")}</span>
+              </p>
+            ) : null}
+            {canEditCore ? (
+              <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+                {power.field.label}
+                <NumField label={power.field.label} value={Math.max(power.field.min, Number(c.power))} min={power.field.min} max={power.field.max} onCommit={(v) => void save({ power: v })} className="mt-1 w-full" />
+              </label>
+            ) : null}
+            <p className="text-xs text-muted-foreground">{power.field.help}</p>
+          </div>
+        ) : null}
+        {power.kind === "realm" ? (
         <div className="mt-5 space-y-4">
           {(
             [
@@ -229,6 +252,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
             </div>
           ))}
         </div>
+        ) : null}
       </Panel>
 
       <Panel title="Attributes" hanzi="體">
@@ -829,7 +853,7 @@ export function CharacterSheet({
               campaignId={c.campaign_id}
               roller={c.name}
               checks={rules.stats}
-              proficiency={proficiencyBonus(c.realm)}
+              proficiency={rules.power.proficiency}
               load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight))}
               characterId={c.owner_id === userId ? c.id : undefined}
             />

@@ -164,7 +164,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
         <DialogHeader>
           <DialogTitle>Forge a new character</DialogTitle>
           <DialogDescription>
-            Every character begins with {START_HP} HP and {START_KI} Ki as a {realmLabel(1, 1)}.
+            Every character begins with {START_HP} {system?.hp_label ?? "HP"} and {START_KI} {system?.energy_label ?? "Ki"}{system ? "." : ` as a ${realmLabel(1, 1)}.`}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">

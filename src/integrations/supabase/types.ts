@@ -232,6 +232,7 @@ export type Database = {
           max_ki: number
           name: string
           owner_id: string
+          power: number
           race: string
           realm: number
           relationships: NonNullable<Json>
@@ -272,6 +273,7 @@ export type Database = {
           max_ki?: number
           name: string
           owner_id: string
+          power?: number
           race?: string
           realm?: number
           relationships?: NonNullable<Json>
@@ -311,6 +313,7 @@ export type Database = {
           max_ki?: number
           name?: string
           owner_id?: string
+          power?: number
           race?: string
           realm?: number
           relationships?: NonNullable<Json>

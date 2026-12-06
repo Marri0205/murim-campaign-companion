@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, proficiencyBonus, rollDice, type Item, type Technique } from "@/lib/game";
+import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, rollDice, type Item, type Technique } from "@/lib/game";
+import { standing } from "@/lib/power";
 import { formatHeight } from "@/lib/races";
 import { SOLO_MAX_STORED, SOLO_MEMORY, SOLO_PASS_PRICE, soloAllowed, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
 
@@ -57,7 +58,7 @@ export const soloTurn = createServerFn({ method: "POST" })
     const [mine, saved, system] = await Promise.all([
       supabaseAdmin.from("solo_adventures").select("turn_count").eq("owner_id", context.userId).eq("turn_day", today),
       supabaseAdmin.from("solo_adventures").select("*").eq("character_id", c.id).maybeSingle(),
-      c.system_id ? context.supabase.from("game_systems").select("name, description, hp_label, energy_label, stats").eq("id", c.system_id).maybeSingle() : null,
+      c.system_id ? context.supabase.from("game_systems").select("name, description, hp_label, energy_label, stats, theme, is_builtin, tiers").eq("id", c.system_id).maybeSingle() : null,
     ]);
     if (mine.error || saved.error) return { ok: false, error: "Your adventure could not be opened." };
     const usedToday = (mine.data ?? []).reduce((sum, row) => sum + row.turn_count, 0);
@@ -69,6 +70,7 @@ export const soloTurn = createServerFn({ method: "POST" })
     const stats = custom
       ? customStats.map((s) => ({ key: s.key, label: s.label, value: Number((c.custom_stats as Record<string, unknown> | null)?.[s.key] ?? 10) || 10 }))
       : ATTRIBUTES.map((a) => ({ key: a.key as string, label: a.label as string, value: c[a.key] }));
+    const power = standing(custom ? (custom.is_builtin ? custom.theme : "custom") : "murim", c, Array.isArray(custom?.tiers) ? (custom.tiers as string[]) : []);
     const inventory = Array.isArray(c.inventory) ? (c.inventory as unknown as Item[]) : [];
     const techniques = Array.isArray(c.techniques) ? (c.techniques as unknown as Technique[]) : [];
 
@@ -80,7 +82,7 @@ export const soloTurn = createServerFn({ method: "POST" })
         checkSpec({
           score: stat.value,
           statKey: custom ? "" : stat.key,
-          proficiency: data.proficient ? proficiencyBonus(c.realm) : 0,
+          proficiency: data.proficient ? power.proficiency : 0,
           mode: "normal",
           load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight)),
         }),
@@ -93,6 +95,7 @@ export const soloTurn = createServerFn({ method: "POST" })
     const sheet = [
       `${c.name}${c.title ? `, "${c.title}"` : ""}${c.race ? `, ${c.race}` : ""}, ${formatHeight(Number(c.height))}, ${Number(c.body_weight)} lb${custom ? "" : `, ${pathInfo(c.martial_path).name}`}.`,
       `${custom?.hp_label ?? "HP"} ${c.hp}/${c.max_hp}, ${custom?.energy_label ?? "Ki"} ${c.ki}/${c.max_ki}.`,
+      `Standing: ${power.rank}.`,
       `Stats: ${stats.map((s) => `${s.label} ${s.value}`).join(", ")}.`,
       techniques.length > 0 ? `Techniques: ${techniques.map((t) => t.name).slice(0, 12).join(", ")}.` : "",
       inventory.length > 0 ? `Carries: ${inventory.map((i) => i.name).slice(0, 20).join(", ")}.` : "",

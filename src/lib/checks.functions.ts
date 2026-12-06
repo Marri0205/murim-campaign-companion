@@ -7,12 +7,12 @@ import {
   carriedWeight,
   checkSpec,
   encumbrance,
-  proficiencyBonus,
   rollDice,
   skillInfo,
   type Item,
   type RollResult,
 } from "@/lib/game";
+import { standing } from "@/lib/power";
 import { secretsFound } from "@/lib/world";
 
 const input = z.object({
@@ -39,13 +39,16 @@ export const rollSkillCheck = createServerFn({ method: "POST" })
 
     const skill = skillInfo(data.skill);
     const custom = c.system_id !== null;
+    const system = c.system_id ? await context.supabase.from("game_systems").select("theme, is_builtin, tiers").eq("id", c.system_id).maybeSingle() : null;
+    const theme = system?.data ? (system.data.is_builtin ? system.data.theme : "custom") : "murim";
+    const tiers = Array.isArray(system?.data?.tiers) ? (system.data.tiers as string[]) : [];
     const inventory = Array.isArray(c.inventory) ? (c.inventory as unknown as Item[]) : [];
     const result = rollDice(
       checkSpec({
         // Custom rule sets have their own stats, so the check is a plain d20 plus proficiency.
         score: custom ? 10 : c[skill.ability],
         statKey: custom ? "" : skill.ability,
-        proficiency: data.proficient ? proficiencyBonus(c.realm) : 0,
+        proficiency: data.proficient ? standing(theme, c, tiers).proficiency : 0,
         mode: data.mode,
         load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight)),
       }),
