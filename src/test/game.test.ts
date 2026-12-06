@@ -86,3 +86,20 @@ describe("Murim rules", () => {
     expect(pointBuyTotal([15, 15, 15, 9, 8, 8])).toBeGreaterThan(27);
   });
 });
+
+import { MAP_COLS, MAP_ROWS, normalizeTiles, paintTile } from "@/lib/world";
+
+describe("Map tiles", () => {
+  it("always produces a full grid of known terrain", () => {
+    const tiles = normalizeTiles(["##~~", "x?"]);
+    expect(tiles).toHaveLength(MAP_COLS * MAP_ROWS);
+    expect(tiles.slice(0, 6)).toBe("##~~..");
+    expect(tiles.slice(MAP_COLS, MAP_COLS + 2)).toBe("..");
+  });
+
+  it("paints one tile and ignores unknown terrain", () => {
+    const tiles = normalizeTiles([]);
+    expect(paintTile(tiles, MAP_COLS, 1, 1, "#")[MAP_COLS + 1]).toBe("#");
+    expect(paintTile(tiles, MAP_COLS, 1, 1, "Z")).toBe(tiles);
+  });
+});

@@ -4,9 +4,8 @@ import { toast } from "sonner";
 
 import { EmptyNote } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
-import { logRoll, rollsQuery, type Character, type DiceRoll } from "@/lib/data";
+import { logRoll, rollsQuery, type DiceRoll } from "@/lib/data";
 import {
-  ATTRIBUTES,
   abilityMod,
   formatMod,
   proficiencyBonus,
@@ -70,12 +69,15 @@ export function DiceRoller({
   userId,
   campaignId,
   roller,
-  character,
+  checks,
+  proficiency = proficiencyBonus(1),
 }: {
   userId: string;
   campaignId: string | null;
   roller: string;
-  character?: Character;
+  /** Stat checks offered under the dice, with the proficiency bonus that may be added. */
+  checks?: { label: string; short: string; value: number }[];
+  proficiency?: number;
 }) {
   const [sides, setSides] = useState(20);
   const [count, setCount] = useState(1);
@@ -158,21 +160,21 @@ export function DiceRoller({
           {modifier ? formatMod(modifier) : ""}
         </Button>
 
-        {character ? (
+        {checks && checks.length > 0 ? (
           <div className="space-y-2 border-t border-border pt-4">
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Ability checks (d20)</p>
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">Stat checks (d20)</p>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={proficient} onChange={(e) => setProficient(e.target.checked)} />
-                Proficient ({formatMod(proficiencyBonus(character.realm))})
+                Proficient ({formatMod(proficiency)})
               </label>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {ATTRIBUTES.map((a) => {
-                const mod = abilityMod(character[a.key]) + (proficient ? proficiencyBonus(character.realm) : 0);
+              {checks.map((a) => {
+                const mod = abilityMod(a.value) + (proficient ? proficiency : 0);
                 return (
                   <Button
-                    key={a.key}
+                    key={a.label}
                     variant="secondary"
                     onClick={() => void run({ count: 1, sides: 20, modifier: mod, mode }, `${a.label} check`)}
                   >

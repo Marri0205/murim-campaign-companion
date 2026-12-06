@@ -20,6 +20,7 @@ export const Route = createFileRoute("/_authenticated")({
 const NAV = [
   { to: "/characters", label: "Characters" },
   { to: "/campaigns", label: "Campaigns" },
+  { to: "/systems", label: "Rule sets" },
 ] as const;
 
 function AuthenticatedLayout() {

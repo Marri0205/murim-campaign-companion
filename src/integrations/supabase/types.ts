@@ -14,6 +14,64 @@ export type Database = {
   }
   public: {
     Tables: {
+      admin_code_attempts: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      campaign_maps: {
+        Row: {
+          campaign_id: string
+          cols: number
+          description: string
+          name: string
+          rows: number
+          tiles: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          cols?: number
+          description?: string
+          name?: string
+          rows?: number
+          tiles?: string
+          updated_at?: string
+        }
+        Update: {
+          campaign_id?: string
+          cols?: number
+          description?: string
+          name?: string
+          rows?: number
+          tiles?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_maps_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: true
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_members: {
         Row: {
           campaign_id: string
@@ -101,6 +159,7 @@ export type Database = {
           constitution: number
           copper: number
           created_at: string
+          custom_stats: NonNullable<Json>
           dexterity: number
           factions: NonNullable<Json>
           fighting_mastery: number
@@ -123,6 +182,7 @@ export type Database = {
           spirit_stones: number
           stage: number
           strength: number
+          system_id: string | null
           techniques: NonNullable<Json>
           title: string
           updated_at: string
@@ -136,6 +196,7 @@ export type Database = {
           constitution?: number
           copper?: number
           created_at?: string
+          custom_stats?: NonNullable<Json>
           dexterity?: number
           factions?: NonNullable<Json>
           fighting_mastery?: number
@@ -158,6 +219,7 @@ export type Database = {
           spirit_stones?: number
           stage?: number
           strength?: number
+          system_id?: string | null
           techniques?: NonNullable<Json>
           title?: string
           updated_at?: string
@@ -170,6 +232,7 @@ export type Database = {
           constitution?: number
           copper?: number
           created_at?: string
+          custom_stats?: NonNullable<Json>
           dexterity?: number
           factions?: NonNullable<Json>
           fighting_mastery?: number
@@ -192,6 +255,7 @@ export type Database = {
           spirit_stones?: number
           stage?: number
           strength?: number
+          system_id?: string | null
           techniques?: NonNullable<Json>
           title?: string
           updated_at?: string
@@ -210,6 +274,13 @@ export type Database = {
             columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "characters_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "game_systems"
             referencedColumns: ["id"]
           },
         ]
@@ -318,6 +389,51 @@ export type Database = {
           },
         ]
       }
+      game_systems: {
+        Row: {
+          created_at: string
+          description: string
+          energy_label: string
+          hp_label: string
+          id: string
+          name: string
+          owner_id: string
+          stats: NonNullable<Json>
+          tiers: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          energy_label?: string
+          hp_label?: string
+          id?: string
+          name: string
+          owner_id: string
+          stats?: NonNullable<Json>
+          tiers?: NonNullable<Json>
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          energy_label?: string
+          hp_label?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          stats?: NonNullable<Json>
+          tiers?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_systems_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       locations: {
         Row: {
           campaign_id: string
@@ -356,6 +472,65 @@ export type Database = {
             columns: ["campaign_id"]
             isOneToOne: false
             referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      map_tokens: {
+        Row: {
+          campaign_id: string
+          character_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          name: string
+          npc_id: string | null
+          x: number
+          y: number
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          character_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          name: string
+          npc_id?: string | null
+          x?: number
+          y?: number
+        }
+        Update: {
+          campaign_id?: string
+          character_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string
+          npc_id?: string | null
+          x?: number
+          y?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "map_tokens_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "map_tokens_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: true
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "map_tokens_npc_id_fkey"
+            columns: ["npc_id"]
+            isOneToOne: false
+            referencedRelation: "npcs"
             referencedColumns: ["id"]
           },
         ]
@@ -402,6 +577,48 @@ export type Database = {
           },
         ]
       }
+      npcs: {
+        Row: {
+          campaign_id: string
+          created_at: string
+          id: string
+          name: string
+          personality: string
+          role: string
+          secret: string
+          thoughts: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          created_at?: string
+          id?: string
+          name: string
+          personality?: string
+          role?: string
+          secret?: string
+          thoughts?: string
+        }
+        Update: {
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+          personality?: string
+          role?: string
+          secret?: string
+          thoughts?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "npcs_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -421,11 +638,37 @@ export type Database = {
         }
         Relationships: []
       }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       is_campaign_dm: {
         Args: { _campaign_id: string; _user_id: string }
         Returns: boolean
@@ -435,6 +678,10 @@ export type Database = {
         Returns: boolean
       }
       join_campaign: { Args: { _code: string }; Returns: string }
+      owns_campaign_character: {
+        Args: { _campaign_id: string; _character_id: string; _user_id: string }
+        Returns: boolean
+      }
       point_buy_cost: { Args: { _score: number }; Returns: number }
       remove_campaign_member: {
         Args: { _campaign_id: string; _user_id: string }
@@ -442,7 +689,7 @@ export type Database = {
       }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -569,6 +816,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const

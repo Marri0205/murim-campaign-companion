@@ -15,7 +15,8 @@ import {
   type Character,
   type Combatant,
 } from "@/lib/data";
-import { abilityMod, applyDelta, clamp, pathInfo, realmLabel, rollDice } from "@/lib/game";
+import { rulesFor, useSystems } from "@/hooks/use-systems";
+import { abilityMod, applyDelta, clamp, rollDice } from "@/lib/game";
 
 type Result = { error: { message: string } | null };
 
@@ -47,31 +48,33 @@ export function PartyList({
   selectedId?: string | null;
   onSelect?: (id: string) => void;
 }) {
+  const systems = useSystems();
   if (characters.length === 0) return <EmptyNote>No characters have entered this campaign yet.</EmptyNote>;
   return (
     <ul className="grid gap-2 sm:grid-cols-2">
       {characters.map((c) => {
+        const rules = rulesFor(c, systems);
         const body = (
           <>
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
               <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-md bg-primary font-hanzi text-2xl text-primary-foreground">
-                {pathInfo(c.martial_path).hanzi}
+                {rules.badge}
               </span>
               <div className="min-w-0 text-left">
                 <p className="truncate font-display">{c.name}</p>
-                <p className="truncate text-xs text-muted-foreground">{realmLabel(c.realm, c.stage)}</p>
+                <p className="truncate text-xs text-muted-foreground">{rules.rank}</p>
               </div>
             </div>
             <div className="mt-3 space-y-1.5 text-left text-xs tabular-nums text-muted-foreground">
               <div className="flex justify-between">
-                <span>HP</span>
+                <span>{rules.hpLabel}</span>
                 <span>
                   {c.hp.toLocaleString()} / {c.max_hp.toLocaleString()}
                 </span>
               </div>
               <Meter value={c.hp} max={c.max_hp} tone="hp" label={`${c.name} HP`} />
               <div className="flex justify-between">
-                <span>Ki</span>
+                <span>{rules.energyLabel}</span>
                 <span>
                   {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}
                 </span>

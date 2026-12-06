@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
+import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
-  ATTRIBUTES,
   MARTIAL_PATHS,
   MAX_HP_CAP,
   MAX_KI_CAP,
@@ -23,8 +23,7 @@ import {
   clamp,
   formatMod,
   parseDice,
-  pathInfo,
-  realmLabel,
+  proficiencyBonus,
   spendKi,
   type Bond,
   type FactionRep,
@@ -35,7 +34,7 @@ import {
 } from "@/lib/game";
 
 type Save = (patch: CharacterPatch) => Promise<void>;
-type TabProps = { c: Character; save: Save; canEdit: boolean; canEditCore: boolean };
+type TabProps = { c: Character; save: Save; canEdit: boolean; canEditCore: boolean; rules: SheetRules };
 
 const newId = () => crypto.randomUUID();
 const num = (form: FormData, key: string, fallback = 0) => {
@@ -122,13 +121,14 @@ function Vital({
   );
 }
 
-function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
+function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
+  const tiers = rules.system && rules.system.tiers.length > 0 ? rules.system.tiers : REALMS;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Vitality" hanzi="氣">
         <div className="space-y-6">
           <Vital
-            label="HP"
+            label={rules.hpLabel}
             tone="hp"
             value={c.hp}
             max={c.max_hp}
@@ -142,7 +142,7 @@ function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
             onMax={(max_hp) => void save({ max_hp, hp: Math.min(c.hp, max_hp) })}
           />
           <Vital
-            label="Ki"
+            label={rules.energyLabel}
             tone="ki"
             value={c.ki}
             max={c.max_ki}
@@ -159,7 +159,7 @@ function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
       </Panel>
 
       <Panel title="Cultivation" hanzi="境">
-        <p className="mb-3 font-display text-lg text-foreground">{realmLabel(c.realm, c.stage)}</p>
+        <p className="mb-3 font-display text-lg text-foreground">{rules.rank}</p>
         <div className="grid grid-cols-2 gap-3">
           <label className="text-xs uppercase tracking-wider text-muted-foreground">
             Realm
@@ -169,7 +169,7 @@ function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
               disabled={!canEditCore}
               onChange={(e) => void save({ realm: Number(e.target.value) })}
             >
-              {REALMS.map((r, i) => (
+              {tiers.map((r, i) => (
                 <option key={r} value={i + 1}>
                   {i + 1}. {r}
                 </option>
@@ -224,21 +224,25 @@ function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
 
       <Panel title="Attributes" hanzi="體">
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 lg:grid-cols-3 xl:grid-cols-6">
-          {ATTRIBUTES.map((a) => (
+          {rules.stats.map((a) => (
             <div key={a.key} className="rounded-md border border-border bg-background/50 p-2 text-center">
-              <p className="text-xs tracking-widest text-muted-foreground">{a.short}</p>
-              <p className="font-display text-2xl text-gold">{formatMod(abilityMod(c[a.key]))}</p>
+              <p className="truncate text-xs tracking-widest text-muted-foreground" title={a.label}>
+                {rules.system ? a.label : a.short}
+              </p>
+              <p className="font-display text-2xl text-gold">{formatMod(abilityMod(a.value))}</p>
               {canEditCore ? (
                 <NumField
                   label={a.label}
-                  value={c[a.key]}
+                  value={a.value}
                   min={1}
-                  max={30}
-                  onCommit={(v) => void save({ [a.key]: v })}
+                  max={rules.system ? 9999 : 30}
+                  onCommit={(v) =>
+                    void save(rules.system ? { custom_stats: { ...c.custom_stats, [a.key]: v } } : { [a.key]: v })
+                  }
                   className="mt-1 h-8 px-1 text-center"
                 />
               ) : (
-                <p className="text-sm tabular-nums">{c[a.key]}</p>
+                <p className="text-sm tabular-nums">{a.value}</p>
               )}
             </div>
           ))}
@@ -255,7 +259,7 @@ function CoreTab({ c, save, canEdit, canEditCore }: TabProps) {
             Title
             <EditableText label="Title" value={c.title} disabled={!canEdit} onCommit={(title) => void save({ title })} className="mt-1" placeholder="e.g. The Midnight Blade" />
           </label>
-          <label className="block text-xs uppercase tracking-wider text-muted-foreground">
+          <label className={rules.system ? "hidden" : "block text-xs uppercase tracking-wider text-muted-foreground"}>
             Martial path
             <select
               className="field mt-1"
@@ -306,27 +310,28 @@ function AddForm({ children, onAdd, label }: { children: ReactNode; onAdd: (form
   );
 }
 
-function TechniquesTab({ c, save, canEdit, userId }: TabProps & { userId: string }) {
+function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId: string }) {
+  const energy = rules.energyLabel;
   const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
 
   const use = async (t: Technique) => {
     const spent = spendKi(c.ki, t.kiCost);
     if (!spent.ok) {
-      toast.error(`Not enough Ki for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
+      toast.error(`Not enough ${energy} for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
       return;
     }
     await save({ ki: spent.ki });
     const dice = parseDice(t.damage);
     if (dice) {
       const r = await roll(dice, t.name);
-      toast.success(`${t.name}: ${r.total} damage`, { description: `${r.expression} ${r.detail} · ${t.kiCost} Ki spent` });
+      toast.success(`${t.name}: ${r.total} damage`, { description: `${r.expression} ${r.detail} · ${t.kiCost} ${energy} spent` });
     } else {
-      toast.success(`${t.name} unleashed`, { description: `${t.kiCost} Ki spent` });
+      toast.success(`${t.name} unleashed`, { description: `${t.kiCost} ${energy} spent` });
     }
   };
 
   return (
-    <Panel title="Martial techniques" hanzi="技" action={<span className="text-sm tabular-nums text-ki">Ki {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
+    <Panel title="Techniques" hanzi="技" action={<span className="text-sm tabular-nums text-ki">{energy} {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
       {c.techniques.length === 0 ? <EmptyNote>No techniques learned yet.</EmptyNote> : null}
       <ul className="space-y-2">
         {c.techniques.map((t) => (
@@ -335,7 +340,7 @@ function TechniquesTab({ c, save, canEdit, userId }: TabProps & { userId: string
               <p className="truncate font-display text-base">{t.name}</p>
               <p className="text-sm text-muted-foreground">{t.description}</p>
               <p className="mt-1 text-xs">
-                <span className="text-ki">{t.kiCost} Ki</span>
+                <span className="text-ki">{t.kiCost} {energy}</span>
                 {t.damage ? <span className="text-muted-foreground"> · Damage {t.damage}</span> : null}
               </p>
             </div>
@@ -691,20 +696,20 @@ export function CharacterSheet({
   canEditCore: boolean;
 }) {
   const save = useCharacterUpdate(c);
-  const path = pathInfo(c.martial_path);
-  const props: TabProps = { c, save, canEdit, canEditCore };
+  const rules = rulesFor(c, useSystems());
+  const props: TabProps = { c, save, canEdit, canEditCore, rules };
 
   return (
     <div className="space-y-4">
       <header className="panel grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 p-4 sm:p-5">
         <div aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-md border border-gold/40 bg-primary font-hanzi text-4xl text-primary-foreground shadow-(--shadow-ember)">
-          {path.hanzi}
+          {rules.badge}
         </div>
         <div className="min-w-0">
           <h1 className="truncate text-2xl text-gilded sm:text-3xl">{c.name}</h1>
           <p className="truncate text-sm text-muted-foreground">
             {c.title ? `${c.title} · ` : ""}
-            {path.name} · {realmLabel(c.realm, c.stage)}
+            {rules.pathName} · {rules.rank}
           </p>
           {canEdit && !canEditCore ? (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -740,7 +745,7 @@ export function CharacterSheet({
         </TabsContent>
         <TabsContent value="dice">
           <Panel title="Dice" hanzi="骰">
-            <DiceRoller userId={userId} campaignId={c.campaign_id} roller={c.name} character={c} />
+            <DiceRoller userId={userId} campaignId={c.campaign_id} roller={c.name} checks={rules.stats} proficiency={proficiencyBonus(c.realm)} />
           </Panel>
         </TabsContent>
       </Tabs>

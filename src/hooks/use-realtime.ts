@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Character } from "@/lib/data";
 
-const CAMPAIGN_TABLES = ["characters", "missions", "locations", "combatants", "dice_rolls", "campaign_members"];
+const CAMPAIGN_TABLES = ["characters", "missions", "locations", "combatants", "dice_rolls", "campaign_members", "campaign_maps", "map_tokens", "npcs"];
 
 /** Keeps every view of one campaign in step for all players and the Dungeon Master. */
 export function useCampaignRealtime(campaignId: string) {

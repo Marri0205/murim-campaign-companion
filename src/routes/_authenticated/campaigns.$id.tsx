@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { EmptyNote, Panel, RouteError, RouteNotFound } from "@/components/murim/bits";
 import { AtlasPanel, CombatPanel, MissionsPanel, PartyList } from "@/components/murim/campaign-panels";
 import { RollFeed } from "@/components/murim/dice-roller";
+import { MapPanel } from "@/components/murim/map-panel";
 import { Button } from "@/components/ui/button";
 import { useCampaignRealtime } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
@@ -127,6 +128,7 @@ function CampaignRoom() {
           ) : null}
         </Panel>
         <CombatPanel campaign={campaign} characters={party} isDm={false} />
+        <MapPanel campaignId={id} characters={party} userId={user.id} isDm={false} />
         <MissionsPanel campaignId={id} isDm={false} />
         <AtlasPanel campaignId={id} isDm={false} />
         <Panel title="Roll log" hanzi="骰" className="lg:col-span-2">

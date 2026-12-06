@@ -36,3 +36,8 @@ use the editor.
 - Player-vs-Dungeon-Master permissions on a character are decided by `guard_character_update`; a new locked field must be added there as well as hidden in the sheet.
 - Campaign screens call `useCampaignRealtime(campaignId)` once per page and use query keys starting `["campaign", id]` or `["campaign-characters", id]`, which that hook refreshes.
 - The app is dark-only; colors and fonts are tokens in `src/styles.css` (`gold`, `crimson`, `violet`, `hp`, `ki`).
+- AI calls go through `generateWorld` in `src/lib/ai.functions.ts` (server-side, Dungeon Master only, structured JSON); the browser saves the result through RLS, so the AI never writes to the database itself.
+- Admin role is granted only by `redeemAdminCode` (`src/lib/admin.functions.ts`), which compares against the `ADMIN_ACCESS_CODE` secret server-side; the code never appears in source.
+- Rule-set creation is gated by the `game_systems` insert policy (`has_role(admin)` today); a paid unlock must extend that policy, not just the UI.
+- Custom rule sets change labels and stats through `rulesFor()` in `src/hooks/use-systems.ts`; screens read a character through it instead of Murim constants.
+- Map terrain is one string of tile characters defined in `src/lib/world.ts`; NPC details (`npcs`) are Dungeon-Master-only while `map_tokens` are visible to the party.

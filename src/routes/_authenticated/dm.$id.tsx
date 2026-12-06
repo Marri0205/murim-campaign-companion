@@ -8,6 +8,8 @@ import { EmptyNote, Panel, RouteError, RouteNotFound } from "@/components/murim/
 import { AtlasPanel, CombatPanel, MissionsPanel, PartyList } from "@/components/murim/campaign-panels";
 import { CharacterSheet } from "@/components/murim/character-sheet";
 import { DiceRoller } from "@/components/murim/dice-roller";
+import { MapPanel } from "@/components/murim/map-panel";
+import { NpcPanel } from "@/components/murim/npc-panel";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCampaignRealtime } from "@/hooks/use-realtime";
@@ -164,6 +166,8 @@ function DmDashboard() {
       <Tabs defaultValue="party">
         <TabsList className="h-auto w-full flex-wrap justify-start">
           <TabsTrigger value="party">Party</TabsTrigger>
+          <TabsTrigger value="map">Map</TabsTrigger>
+          <TabsTrigger value="npcs">NPCs</TabsTrigger>
           <TabsTrigger value="rewards">Rewards</TabsTrigger>
           <TabsTrigger value="missions">Missions</TabsTrigger>
           <TabsTrigger value="atlas">Atlas</TabsTrigger>
@@ -177,6 +181,12 @@ function DmDashboard() {
             <PartyList characters={party} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
           </Panel>
           {selected ? <CharacterSheet key={selected.id} character={selected} userId={user.id} canEdit canEditCore /> : null}
+        </TabsContent>
+        <TabsContent value="map">
+          <MapPanel campaignId={id} characters={party} userId={user.id} isDm />
+        </TabsContent>
+        <TabsContent value="npcs">
+          <NpcPanel campaignId={id} />
         </TabsContent>
         <TabsContent value="rewards">
           <Panel title="Grant rewards" hanzi="賞">

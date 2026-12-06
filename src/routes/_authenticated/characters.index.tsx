@@ -6,7 +6,14 @@ import { toast } from "sonner";
 
 import { EmptyNote, Meter, RouteError, RouteNotFound } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { myCharactersQuery } from "@/lib/data";
 import {
@@ -22,6 +29,7 @@ import {
   realmLabel,
   type AttributeKey,
 } from "@/lib/game";
+import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { useUser } from "@/hooks/use-user";
 
 export const Route = createFileRoute("/_authenticated/characters/")({
@@ -55,12 +63,16 @@ function CreateCharacter() {
   const [path, setPath] = useState<string>("shadow");
   const [scores, setScores] = useState(BASE);
   const [busy, setBusy] = useState(false);
+  const [systemId, setSystemId] = useState("");
+  const systems = useSystems() ?? [];
+  const system = systems.find((s) => s.id === systemId);
   const spent = pointBuyTotal(Object.values(scores));
   const left = POINT_BUY_BUDGET - spent;
 
   const bump = (key: AttributeKey, delta: number) => {
     const next = { ...scores, [key]: scores[key] + delta };
-    if (next[key] < 8 || next[key] > 15 || pointBuyTotal(Object.values(next)) > POINT_BUY_BUDGET) return;
+    if (next[key] < 8 || next[key] > 15 || pointBuyTotal(Object.values(next)) > POINT_BUY_BUDGET)
+      return;
     setScores(next);
   };
 
@@ -77,9 +89,16 @@ function CreateCharacter() {
         owner_id: user.id,
         name,
         title: String(f.get("title") ?? "").trim(),
-        martial_path: path,
-        ...scores,
-        techniques: [{ id: crypto.randomUUID(), ...starter }],
+        ...(system
+          ? {
+              system_id: system.id,
+              custom_stats: Object.fromEntries(system.stats.map((s) => [s.key, 10])),
+            }
+          : {
+              martial_path: path,
+              ...scores,
+              techniques: [{ id: crypto.randomUUID(), ...starter }],
+            }),
       })
       .select("id")
       .single();
@@ -115,11 +134,40 @@ function CreateCharacter() {
             </label>
             <label className="text-sm">
               Title (optional)
-              <input name="title" maxLength={80} placeholder="The Midnight Blade" className="field mt-1" />
+              <input
+                name="title"
+                maxLength={80}
+                placeholder="The Midnight Blade"
+                className="field mt-1"
+              />
             </label>
           </div>
 
-          <fieldset>
+          <label className="block text-sm">
+            Rule set
+            <select
+              aria-label="Rule set"
+              className="field mt-1"
+              value={systemId}
+              onChange={(e) => setSystemId(e.target.value)}
+            >
+              <option value="">Murim: King of Assassins</option>
+              {systems.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {system ? (
+            <p className="rounded-md border border-border bg-background/50 p-3 text-sm text-muted-foreground">
+              {system.description || "A custom rule set."} Stats start at 10:{" "}
+              {system.stats.map((s) => s.label).join(", ")}.
+            </p>
+          ) : null}
+
+          <fieldset className={system ? "hidden" : undefined}>
             <legend className="mb-2 text-sm">Martial path</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {MARTIAL_PATHS.map((p) => (
@@ -140,7 +188,7 @@ function CreateCharacter() {
             </div>
           </fieldset>
 
-          <fieldset>
+          <fieldset className={system ? "hidden" : undefined}>
             <legend className="mb-2 flex w-full items-center justify-between text-sm">
               <span>Attributes</span>
               <span className="tabular-nums text-gold" data-testid="points-left">
@@ -150,15 +198,32 @@ function CreateCharacter() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {ATTRIBUTES.map((a) => (
                 <div key={a.key} className="rounded-md border border-border bg-background/50 p-2">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">{a.label}</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground">
+                    {a.label}
+                  </p>
                   <div className="mt-1 flex items-center justify-between gap-1">
-                    <Button type="button" size="icon" variant="outline" aria-label={`Lower ${a.label}`} onClick={() => bump(a.key, -1)}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label={`Lower ${a.label}`}
+                      onClick={() => bump(a.key, -1)}
+                    >
                       <Minus />
                     </Button>
                     <span className="font-display text-lg tabular-nums">
-                      {scores[a.key]} <span className="text-sm text-gold">({formatMod(abilityMod(scores[a.key]))})</span>
+                      {scores[a.key]}{" "}
+                      <span className="text-sm text-gold">
+                        ({formatMod(abilityMod(scores[a.key]))})
+                      </span>
                     </span>
-                    <Button type="button" size="icon" variant="outline" aria-label={`Raise ${a.label}`} onClick={() => bump(a.key, 1)}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      aria-label={`Raise ${a.label}`}
+                      onClick={() => bump(a.key, 1)}
+                    >
                       <Plus />
                     </Button>
                   </div>
@@ -179,6 +244,7 @@ function CreateCharacter() {
 function CharactersPage() {
   const user = useUser();
   const { data: characters } = useSuspenseQuery(myCharactersQuery(user.id));
+  const systems = useSystems();
 
   return (
     <div className="space-y-5">
@@ -186,38 +252,52 @@ function CharactersPage() {
         <h1 className="truncate text-2xl text-gilded sm:text-3xl">My characters</h1>
         <CreateCharacter />
       </div>
-      {characters.length === 0 ? <EmptyNote>You have no characters yet. Forge your first assassin.</EmptyNote> : null}
+      {characters.length === 0 ? (
+        <EmptyNote>You have no characters yet. Forge your first assassin.</EmptyNote>
+      ) : null}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {characters.map((c) => (
-          <li key={c.id}>
-            <Link to="/characters/$id" params={{ id: c.id }} className="panel block p-4 transition-colors hover:border-gold/60">
-              <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
-                <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-md bg-primary font-hanzi text-3xl text-primary-foreground">
-                  {pathInfo(c.martial_path).hanzi}
-                </span>
-                <div className="min-w-0">
-                  <h2 className="truncate text-lg">{c.name}</h2>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {pathInfo(c.martial_path).name} · {realmLabel(c.realm, c.stage)}
+        {characters.map((c) => {
+          const rules = rulesFor(c, systems);
+          return (
+            <li key={c.id}>
+              <Link
+                to="/characters/$id"
+                params={{ id: c.id }}
+                className="panel block p-4 transition-colors hover:border-gold/60"
+              >
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-12 shrink-0 items-center justify-center rounded-md bg-primary font-hanzi text-3xl text-primary-foreground"
+                  >
+                    {rules.badge}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="truncate text-lg">{c.name}</h2>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {rules.pathName} · {rules.rank}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-4 space-y-2">
+                  <Meter value={c.hp} max={c.max_hp} tone="hp" label="HP" />
+                  <Meter value={c.ki} max={c.max_ki} tone="ki" label="Ki" />
+                  <p className="flex justify-between text-xs tabular-nums text-muted-foreground">
+                    <span>
+                      {rules.hpLabel} {c.hp.toLocaleString()}/{c.max_hp.toLocaleString()}
+                    </span>
+                    <span>
+                      {rules.energyLabel} {c.ki.toLocaleString()}/{c.max_ki.toLocaleString()}
+                    </span>
                   </p>
                 </div>
-              </div>
-              <div className="mt-4 space-y-2">
-                <Meter value={c.hp} max={c.max_hp} tone="hp" label="HP" />
-                <Meter value={c.ki} max={c.max_ki} tone="ki" label="Ki" />
-                <p className="flex justify-between text-xs tabular-nums text-muted-foreground">
-                  <span>
-                    HP {c.hp.toLocaleString()}/{c.max_hp.toLocaleString()}
-                  </span>
-                  <span>
-                    Ki {c.ki.toLocaleString()}/{c.max_ki.toLocaleString()}
-                  </span>
+                <p className="mt-2 text-xs text-gold">
+                  {c.campaign_id ? "In a campaign" : "Wandering alone"}
                 </p>
-              </div>
-              <p className="mt-2 text-xs text-gold">{c.campaign_id ? "In a campaign" : "Wandering alone"}</p>
-            </Link>
-          </li>
-        ))}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

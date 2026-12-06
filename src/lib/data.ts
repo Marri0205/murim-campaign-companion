@@ -10,8 +10,9 @@ import type { Bond, FactionRep, Item, Shadow, Technique } from "@/lib/game";
 type CharacterRow = Tables<"characters">;
 export type Character = Omit<
   CharacterRow,
-  "techniques" | "shadows" | "inventory" | "relationships" | "factions"
+  "techniques" | "shadows" | "inventory" | "relationships" | "factions" | "custom_stats"
 > & {
+  custom_stats: Record<string, number>;
   techniques: Technique[];
   shadows: Shadow[];
   inventory: Item[];
@@ -24,6 +25,13 @@ export type Mission = Tables<"missions">;
 export type Location = Tables<"locations">;
 export type Combatant = Tables<"combatants">;
 export type DiceRoll = Tables<"dice_rolls">;
+export type CampaignMap = Tables<"campaign_maps">;
+export type MapToken = Tables<"map_tokens">;
+export type Npc = Tables<"npcs">;
+export type GameSystem = Omit<Tables<"game_systems">, "stats" | "tiers"> & {
+  stats: { key: string; label: string }[];
+  tiers: string[];
+};
 export type Member = { user_id: string; display_name: string };
 
 const asCharacter = (row: CharacterRow) => row as unknown as Character;
@@ -163,6 +171,57 @@ export const rollsQuery = (scope: { campaignId: string } | { userId: string }) =
       const { data, error } = await filtered.order("created_at", { ascending: false }).limit(25);
       fail(error);
       return data ?? [];
+    },
+  });
+
+export const mapQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "map"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("campaign_maps").select("*").eq("campaign_id", campaignId).maybeSingle();
+      fail(error);
+      return data;
+    },
+  });
+
+export const tokensQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "tokens"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("map_tokens").select("*").eq("campaign_id", campaignId).order("created_at");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const npcsQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "npcs"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("npcs").select("*").eq("campaign_id", campaignId).order("created_at");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const systemsQuery = () =>
+  queryOptions({
+    queryKey: ["systems"],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("game_systems").select("*").order("name");
+      fail(error);
+      return (data ?? []) as unknown as GameSystem[];
+    },
+  });
+
+export const isAdminQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["is-admin", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("user_roles").select("role").eq("user_id", userId).eq("role", "admin");
+      fail(error);
+      return (data ?? []).length > 0;
     },
   });
 
