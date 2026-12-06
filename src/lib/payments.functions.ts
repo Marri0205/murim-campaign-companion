@@ -11,7 +11,7 @@ import { gatewayFetch, getPaddleClient } from "./paddle.server";
 export const resolvePaddlePrice = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ priceId: z.string().max(80), environment: z.enum(["sandbox", "live"]) }).parse(d))
   .handler(async ({ data }) => {
-    const response = await gatewayFetch(data.environment, `/prices?external_id=${encodeURIComponent(data.priceId)}`);
+    const response = await gatewayFetch(data.environment, `/prices?status=active&external_id=${encodeURIComponent(data.priceId)}`);
     const result = (await response.json()) as { data?: { id: string }[] };
     const id = result.data?.[0]?.id;
     if (!id) throw new Error("Price not found");
