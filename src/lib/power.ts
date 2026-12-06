@@ -59,7 +59,7 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
         title: "Bounty",
         rank: power > 0 ? `Bounty ฿${fmt(power)} · ${BOUNTY_CLASSES[i] ?? ""}` : "No bounty yet",
         proficiency: 2 + Math.max(0, i - 1),
-        field: { label: "Bounty (berries)", min: 0, max: POWER_MAX, help: "A pirate's standing is the bounty on their head. Haki and Devil Fruit strength are in the stats." },
+        field: { label: "Bounty (berries)", min: 0, max: POWER_MAX, help: "A pirate's standing is the bounty on their head. Haki and a Devil Fruit are not given at the start: they are gained in play." },
       };
     }
     case "power-level":
@@ -95,4 +95,36 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
       return { kind, title: "Rank", rank: tier ?? `Rank ${c.realm}`, proficiency: proficiencyBonus(c.realm), field: null };
     }
   }
+}
+
+/** The three kinds of Haki, each awakened separately in play. */
+export const HAKI_TYPES = [
+  { key: "observation", label: "Observation Haki" },
+  { key: "armament", label: "Armament Haki" },
+  { key: "conquerors", label: "Conqueror's Haki" },
+] as const;
+
+/** Energy a new character starts with: Haki has to be earned, so a One Piece character starts with none. */
+export function startingEnergy(theme: string | null | undefined) {
+  return theme === "onepiece" ? 0 : 10;
+}
+
+export type PirateTraits = { devilFruit: string; haki: string[] };
+
+/** Reads the powers a One Piece character has earned; a new character has neither a Devil Fruit nor Haki. */
+export function toPirateTraits(raw: unknown): PirateTraits {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const fruit = o["devil_fruit"];
+  const haki = o["haki"];
+  const known: readonly string[] = HAKI_TYPES.map((h) => h.key);
+  return {
+    devilFruit: typeof fruit === "string" ? fruit.trim().slice(0, 80) : "",
+    haki: Array.isArray(haki) ? known.filter((k) => haki.includes(k)) : [],
+  };
+}
+
+/** One line describing those powers, for the sheet and the AI Dungeon Master. */
+export function pirateTraitsLine(t: PirateTraits) {
+  const haki = HAKI_TYPES.filter((h) => t.haki.includes(h.key)).map((h) => h.label);
+  return `Devil Fruit: ${t.devilFruit || "none"}. Haki: ${haki.length > 0 ? haki.join(", ") : "not awakened"}.`;
 }

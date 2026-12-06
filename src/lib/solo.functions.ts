@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, rollDice, type Item, type Technique } from "@/lib/game";
-import { standing } from "@/lib/power";
+import { pirateTraitsLine, standing, toPirateTraits } from "@/lib/power";
 import { formatHeight } from "@/lib/races";
 import { SOLO_MAX_STORED, SOLO_MEMORY, SOLO_PASS_PRICE, soloAllowed, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
 
@@ -96,6 +96,7 @@ export const soloTurn = createServerFn({ method: "POST" })
       `${c.name}${c.title ? `, "${c.title}"` : ""}${c.race ? `, ${c.race}` : ""}, ${formatHeight(Number(c.height))}, ${Number(c.body_weight)} lb${custom ? "" : `, ${pathInfo(c.martial_path).name}`}.`,
       `${custom?.hp_label ?? "HP"} ${c.hp}/${c.max_hp}, ${custom?.energy_label ?? "Ki"} ${c.ki}/${c.max_ki}.`,
       `Standing: ${power.rank}.`,
+      power.kind === "bounty" ? `${pirateTraitsLine(toPirateTraits(c.traits))} The character cannot use a power it has not gained.` : "",
       `Stats: ${stats.map((s) => `${s.label} ${s.value}`).join(", ")}.`,
       techniques.length > 0 ? `Techniques: ${techniques.map((t) => t.name).slice(0, 12).join(", ")}.` : "",
       inventory.length > 0 ? `Carries: ${inventory.map((i) => i.name).slice(0, 20).join(", ")}.` : "",

@@ -10,6 +10,7 @@ import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
 import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
+import { HAKI_TYPES, toPirateTraits, type PirateTraits } from "@/lib/power";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
   MARTIAL_PATHS,
@@ -129,6 +130,44 @@ function Vital({
   );
 }
 
+/** One Piece: the Devil Fruit eaten and the Haki awakened. Both start empty and are granted in play. */
+function PirateTraitsEditor({ c, save, canEditCore }: Pick<TabProps, "c" | "save" | "canEditCore">) {
+  const traits = toPirateTraits(c.traits);
+  const write = (next: PirateTraits) => void save({ traits: { devil_fruit: next.devilFruit, haki: next.haki } });
+  return (
+    <div className="mt-4 space-y-3 border-t border-border pt-4">
+      <div>
+        <p className="text-xs uppercase tracking-wider text-muted-foreground">Devil Fruit</p>
+        {canEditCore ? (
+          <EditableText label="Devil Fruit" value={traits.devilFruit} placeholder="None yet" className="mt-1" onCommit={(devilFruit) => write({ ...traits, devilFruit: devilFruit.slice(0, 80) })} />
+        ) : (
+          <p className="text-sm">{traits.devilFruit || "None yet"}</p>
+        )}
+      </div>
+      <fieldset>
+        <legend className="text-xs uppercase tracking-wider text-muted-foreground">Haki</legend>
+        {traits.haki.length === 0 && !canEditCore ? <p className="text-sm">Not awakened yet</p> : null}
+        <div className="mt-1 grid gap-1">
+          {HAKI_TYPES.filter((h) => canEditCore || traits.haki.includes(h.key)).map((h) => (
+            <label key={h.key} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={traits.haki.includes(h.key)}
+                disabled={!canEditCore}
+                onChange={(e) => write({ ...traits, haki: e.target.checked ? [...traits.haki, h.key] : traits.haki.filter((k) => k !== h.key) })}
+              />
+              {h.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="text-xs text-muted-foreground">
+        Both are gained during play. Once a kind of Haki is awakened, raise Maximum Haki under Vitality so it can be spent.
+      </p>
+    </div>
+  );
+}
+
 function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const raceTheme = rules.system ? rules.system.theme : "murim";
   const tiers = rules.system && rules.system.tiers.length > 0 ? rules.system.tiers : REALMS;
@@ -223,6 +262,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
             <p className="text-xs text-muted-foreground">{power.field.help}</p>
           </div>
         ) : null}
+        {power.kind === "bounty" ? <PirateTraitsEditor c={c} save={save} canEditCore={canEditCore} /> : null}
         {power.kind === "realm" ? (
         <div className="mt-5 space-y-4">
           {(
@@ -260,7 +300,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
           {rules.stats.map((a) => (
             <div key={a.key} className="rounded-md border border-border bg-background/50 p-2 text-center">
               <p className="truncate text-xs tracking-widest text-muted-foreground" title={a.label}>
-                {rules.system ? a.label : a.short}
+                {rules.system && rules.system.theme !== "onepiece" ? a.label : a.short}
               </p>
               <p className="font-display text-2xl text-gold">{formatMod(abilityMod(a.value))}</p>
               {canEditCore ? (

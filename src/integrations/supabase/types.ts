@@ -245,6 +245,7 @@ export type Database = {
           system_id: string | null
           techniques: NonNullable<Json>
           title: string
+          traits: NonNullable<Json>
           updated_at: string
           wisdom: number
         }
@@ -286,6 +287,7 @@ export type Database = {
           system_id?: string | null
           techniques?: NonNullable<Json>
           title?: string
+          traits?: NonNullable<Json>
           updated_at?: string
           wisdom?: number
         }
@@ -326,6 +328,7 @@ export type Database = {
           system_id?: string | null
           techniques?: NonNullable<Json>
           title?: string
+          traits?: NonNullable<Json>
           updated_at?: string
           wisdom?: number
         }

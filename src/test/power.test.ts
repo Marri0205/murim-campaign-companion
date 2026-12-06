@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { GAMES } from "@/lib/games";
-import { standing, transformerPower } from "@/lib/power";
+import { pirateTraitsLine, standing, startingEnergy, toPirateTraits, transformerPower } from "@/lib/power";
 
 const base = { realm: 3, stage: 2, power: 0, max_ki: 10 };
 const STAGE = /Early|Middle|Late|Peak|Stage/;
@@ -32,6 +32,14 @@ describe("Each game keeps its own power system", () => {
     expect(standing("onepiece", { ...base, power: 300_000_000 }).rank).toBe("Bounty ฿300,000,000 · Super Rookie");
     expect(standing("dragonball", { ...base, power: 9001 }).rank).toBe("Power Level 9,001");
     expect(standing("dragonball", { ...base, power: 150_000_000 }).proficiency).toBeGreaterThan(standing("dragonball", { ...base, power: 9001 }).proficiency);
+  });
+
+  it("Haki and a Devil Fruit have to be gained: a One Piece character starts with neither", () => {
+    expect(startingEnergy("onepiece")).toBe(0);
+    expect(startingEnergy("dragonball")).toBe(10);
+    expect(toPirateTraits({})).toEqual({ devilFruit: "", haki: [] });
+    expect(pirateTraitsLine(toPirateTraits(null))).toBe("Devil Fruit: none. Haki: not awakened.");
+    expect(toPirateTraits({ devil_fruit: "Gomu Gomu no Mi", haki: ["armament", "made-up"] })).toEqual({ devilFruit: "Gomu Gomu no Mi", haki: ["armament"] });
   });
 
   it("D&D 5e uses levels 1 to 20 with the fifth-edition proficiency bonus", () => {
