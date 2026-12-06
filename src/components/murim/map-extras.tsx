@@ -1,4 +1,4 @@
-import { BASE_COLS, BASE_MAPS, BASE_ROWS, baseMapTiles, baseMapsFor } from "@/lib/base-maps";
+import { BASE_COLS, BASE_MAPS, BASE_ROWS, baseMapsFor, buildBaseMap, toLandmarks } from "@/lib/base-maps";
 import { GAMES } from "@/lib/games";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
@@ -50,6 +50,9 @@ export function MapLibrary({
   const [busy, setBusy] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["campaign", campaignId] });
   const [worldKey, setWorldKey] = useState<string>(BASE_MAPS[0]?.key ?? "");
+  /** Famous places the Dungeon Master switched off for the chosen world. */
+  const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const world = BASE_MAPS.find((m) => m.key === worldKey);
 
   const save = async () => {
     if (!current?.tiles) {
@@ -63,6 +66,7 @@ export function MapLibrary({
       cols: current.cols,
       rows: current.rows,
       tiles: current.tiles,
+      landmarks: toLandmarks(current.landmarks, current.cols, current.rows),
       secrets: secrets.map(({ title, detail, skill, dc, x, y, radius }) => ({ title, detail, skill, dc, x, y, radius })),
     });
     if (error) toast.error(error.message);
@@ -76,7 +80,7 @@ export function MapLibrary({
     try {
       const put = await supabase
         .from("campaign_maps")
-        .upsert({ campaign_id: campaignId, name: m.name, description: m.description, cols: m.cols, rows: m.rows, tiles: m.tiles });
+        .upsert({ campaign_id: campaignId, name: m.name, description: m.description, cols: m.cols, rows: m.rows, tiles: m.tiles, landmarks: toLandmarks(m.landmarks, m.cols, m.rows) });
       if (put.error) throw new Error(put.error.message);
       await applyMapContents(campaignId, m.cols, m.rows, m.secrets, tokens);
       toast.success(`${m.name} is on the table`);
@@ -89,8 +93,8 @@ export function MapLibrary({
   };
 
   const loadWorld = async () => {
-    const world = BASE_MAPS.find((m) => m.key === worldKey);
     if (!world) return;
+    const built = buildBaseMap(world, new Set(world.places.map((x) => x.name).filter((name) => !skipped.has(name))));
     if (!window.confirm(`Bring "${world.name}" onto the table? It replaces the map and hidden things shown now.`)) return;
     setBusy(true);
     try {
@@ -100,7 +104,8 @@ export function MapLibrary({
         description: world.description,
         cols: BASE_COLS,
         rows: BASE_ROWS,
-        tiles: baseMapTiles(world),
+        tiles: built.tiles,
+        landmarks: built.landmarks,
       });
       if (put.error) throw new Error(put.error.message);
       await applyMapContents(campaignId, BASE_COLS, BASE_ROWS, [], tokens);
@@ -117,12 +122,16 @@ export function MapLibrary({
     <div className="space-y-2 border-t border-border pt-3">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">Ready-made worlds</p>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <select aria-label="Ready-made world" className="field" value={worldKey} onChange={(e) => setWorldKey(e.target.value)}>
+        <select aria-label="Ready-made world" className="field" value={worldKey} onChange={(e) => {
+            setWorldKey(e.target.value);
+            setSkipped(new Set());
+          }}
+        >
           {GAMES.map((g) => (
             <optgroup key={g.theme} label={g.label}>
               {baseMapsFor(g.theme).map((m) => (
                 <option key={m.key} value={m.key}>
-                  {m.name}
+                  {m.kind === "world" ? `${m.name} (world map)` : `${m.name} (close-up)`}
                 </option>
               ))}
             </optgroup>
@@ -133,8 +142,30 @@ export function MapLibrary({
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        {BASE_MAPS.find((m) => m.key === worldKey)?.description} You can repaint it and save your own copy below.
+        {world?.description} You can repaint it, name more places yourself and save your own copy below.
       </p>
+      {world && world.places.length > 0 ? (
+        <fieldset>
+          <legend className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Famous places to include</legend>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
+            {world.places.map((place) => (
+              <label key={place.name} className="flex min-w-0 items-center gap-2 text-sm" title={place.note}>
+                <input
+                  type="checkbox"
+                  checked={!skipped.has(place.name)}
+                  onChange={(e) => {
+                    const next = new Set(skipped);
+                    if (e.target.checked) next.delete(place.name);
+                    else next.add(place.name);
+                    setSkipped(next);
+                  }}
+                />
+                <span className="truncate">{place.name}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border pt-3">
         <p className="text-xs uppercase tracking-wider text-muted-foreground">Saved maps</p>
         <Button size="sm" variant="secondary" onClick={() => void save()}>

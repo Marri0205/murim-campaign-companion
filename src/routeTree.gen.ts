@@ -19,6 +19,8 @@ import { Route as AuthenticatedCampaignsIdRouteImport } from './routes/_authenti
 import { Route as AuthenticatedCharactersIndexRouteImport } from './routes/_authenticated/characters.index'
 import { Route as AuthenticatedCharactersIdRouteImport } from './routes/_authenticated/characters.$id'
 import { Route as AuthenticatedDmIdRouteImport } from './routes/_authenticated/dm.$id'
+import { Route as AuthenticatedSoloIndexRouteImport } from './routes/_authenticated/solo.index'
+import { Route as AuthenticatedSoloIdRouteImport } from './routes/_authenticated/solo.$id'
 import { Route as ApiPublicPaymentsWebhookRouteImport } from './routes/api/public/payments/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -74,6 +76,16 @@ const AuthenticatedDmIdRoute = AuthenticatedDmIdRouteImport.update({
   path: '/dm/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSoloIndexRoute = AuthenticatedSoloIndexRouteImport.update({
+  id: '/solo/',
+  path: '/solo/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSoloIdRoute = AuthenticatedSoloIdRouteImport.update({
+  id: '/solo/$id',
+  path: '/solo/$id',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiPublicPaymentsWebhookRoute =
   ApiPublicPaymentsWebhookRouteImport.update({
     id: '/api/public/payments/webhook',
@@ -89,8 +101,10 @@ export interface FileRoutesByFullPath {
   '/campaigns/$id': typeof AuthenticatedCampaignsIdRoute
   '/characters/$id': typeof AuthenticatedCharactersIdRoute
   '/dm/$id': typeof AuthenticatedDmIdRoute
+  '/solo/$id': typeof AuthenticatedSoloIdRoute
   '/campaigns/': typeof AuthenticatedCampaignsIndexRoute
   '/characters/': typeof AuthenticatedCharactersIndexRoute
+  '/solo/': typeof AuthenticatedSoloIndexRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -101,8 +115,10 @@ export interface FileRoutesByTo {
   '/campaigns/$id': typeof AuthenticatedCampaignsIdRoute
   '/characters/$id': typeof AuthenticatedCharactersIdRoute
   '/dm/$id': typeof AuthenticatedDmIdRoute
+  '/solo/$id': typeof AuthenticatedSoloIdRoute
   '/campaigns': typeof AuthenticatedCampaignsIndexRoute
   '/characters': typeof AuthenticatedCharactersIndexRoute
+  '/solo': typeof AuthenticatedSoloIndexRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
 }
 export interface FileRoutesById {
@@ -115,8 +131,10 @@ export interface FileRoutesById {
   '/_authenticated/campaigns/$id': typeof AuthenticatedCampaignsIdRoute
   '/_authenticated/characters/$id': typeof AuthenticatedCharactersIdRoute
   '/_authenticated/dm/$id': typeof AuthenticatedDmIdRoute
+  '/_authenticated/solo/$id': typeof AuthenticatedSoloIdRoute
   '/_authenticated/campaigns/': typeof AuthenticatedCampaignsIndexRoute
   '/_authenticated/characters/': typeof AuthenticatedCharactersIndexRoute
+  '/_authenticated/solo/': typeof AuthenticatedSoloIndexRoute
   '/api/public/payments/webhook': typeof ApiPublicPaymentsWebhookRoute
 }
 export interface FileRouteTypes {
@@ -129,8 +147,10 @@ export interface FileRouteTypes {
     | '/campaigns/$id'
     | '/characters/$id'
     | '/dm/$id'
+    | '/solo/$id'
     | '/campaigns/'
     | '/characters/'
+    | '/solo/'
     | '/api/public/payments/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -141,8 +161,10 @@ export interface FileRouteTypes {
     | '/campaigns/$id'
     | '/characters/$id'
     | '/dm/$id'
+    | '/solo/$id'
     | '/campaigns'
     | '/characters'
+    | '/solo'
     | '/api/public/payments/webhook'
   id:
     | '__root__'
@@ -154,8 +176,10 @@ export interface FileRouteTypes {
     | '/_authenticated/campaigns/$id'
     | '/_authenticated/characters/$id'
     | '/_authenticated/dm/$id'
+    | '/_authenticated/solo/$id'
     | '/_authenticated/campaigns/'
     | '/_authenticated/characters/'
+    | '/_authenticated/solo/'
     | '/api/public/payments/webhook'
   fileRoutesById: FileRoutesById
 }
@@ -239,6 +263,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDmIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/solo/': {
+      id: '/_authenticated/solo/'
+      path: '/solo'
+      fullPath: '/solo/'
+      preLoaderRoute: typeof AuthenticatedSoloIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/solo/$id': {
+      id: '/_authenticated/solo/$id'
+      path: '/solo/$id'
+      fullPath: '/solo/$id'
+      preLoaderRoute: typeof AuthenticatedSoloIdRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/public/payments/webhook': {
       id: '/api/public/payments/webhook'
       path: '/api/public/payments/webhook'
@@ -254,8 +292,10 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCampaignsIdRoute: typeof AuthenticatedCampaignsIdRoute
   AuthenticatedCharactersIdRoute: typeof AuthenticatedCharactersIdRoute
   AuthenticatedDmIdRoute: typeof AuthenticatedDmIdRoute
+  AuthenticatedSoloIdRoute: typeof AuthenticatedSoloIdRoute
   AuthenticatedCampaignsIndexRoute: typeof AuthenticatedCampaignsIndexRoute
   AuthenticatedCharactersIndexRoute: typeof AuthenticatedCharactersIndexRoute
+  AuthenticatedSoloIndexRoute: typeof AuthenticatedSoloIndexRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -263,8 +303,10 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCampaignsIdRoute: AuthenticatedCampaignsIdRoute,
   AuthenticatedCharactersIdRoute: AuthenticatedCharactersIdRoute,
   AuthenticatedDmIdRoute: AuthenticatedDmIdRoute,
+  AuthenticatedSoloIdRoute: AuthenticatedSoloIdRoute,
   AuthenticatedCampaignsIndexRoute: AuthenticatedCampaignsIndexRoute,
   AuthenticatedCharactersIndexRoute: AuthenticatedCharactersIndexRoute,
+  AuthenticatedSoloIndexRoute: AuthenticatedSoloIndexRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

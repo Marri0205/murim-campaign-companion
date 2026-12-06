@@ -81,6 +81,7 @@ export type Database = {
           campaign_id: string
           cols: number
           description: string
+          landmarks: NonNullable<Json>
           name: string
           rows: number
           tiles: string
@@ -91,6 +92,7 @@ export type Database = {
           campaign_id: string
           cols?: number
           description?: string
+          landmarks?: NonNullable<Json>
           name?: string
           rows?: number
           tiles?: string
@@ -100,6 +102,7 @@ export type Database = {
           campaign_id?: string
           cols?: number
           description?: string
+          landmarks?: NonNullable<Json>
           name?: string
           rows?: number
           tiles?: string
@@ -798,6 +801,7 @@ export type Database = {
           created_at: string
           description: string
           id: string
+          landmarks: NonNullable<Json>
           name: string
           rows: number
           secrets: NonNullable<Json>
@@ -810,6 +814,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          landmarks?: NonNullable<Json>
           name?: string
           rows?: number
           secrets?: NonNullable<Json>
@@ -821,6 +826,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          landmarks?: NonNullable<Json>
           name?: string
           rows?: number
           secrets?: NonNullable<Json>
@@ -891,6 +897,48 @@ export type Database = {
             columns: ["secret_id"]
             isOneToOne: false
             referencedRelation: "map_secrets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      solo_adventures: {
+        Row: {
+          character_id: string
+          created_at: string
+          id: string
+          messages: NonNullable<Json>
+          owner_id: string
+          turn_count: number
+          turn_day: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          character_id: string
+          created_at?: string
+          id?: string
+          messages?: NonNullable<Json>
+          owner_id: string
+          turn_count?: number
+          turn_day?: string
+          updated_at?: string
+        }
+        Update: {
+          character_id?: string
+          created_at?: string
+          id?: string
+          messages?: NonNullable<Json>
+          owner_id?: string
+          turn_count?: number
+          turn_day?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "solo_adventures_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: true
+            referencedRelation: "characters"
             referencedColumns: ["id"]
           },
         ]

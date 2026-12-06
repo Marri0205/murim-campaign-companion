@@ -1,5 +1,6 @@
 // Browser-side data access. Every read and write goes through the signed-in user's
 // session, so the database's access rules decide what is allowed.
+import { toSoloMessages } from "@/lib/solo";
 import { queryOptions } from "@tanstack/react-query";
 import { notFound } from "@tanstack/react-router";
 
@@ -67,6 +68,17 @@ export const characterQuery = (id: string) =>
       const { data, error } = await supabase.from("characters").select("*").eq("id", id).maybeSingle();
       if (error || !data) throw notFound();
       return asCharacter(data);
+    },
+  });
+
+/** The saved conversation with the AI Dungeon Master for one character. */
+export const soloQuery = (characterId: string) =>
+  queryOptions({
+    queryKey: ["solo", characterId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("solo_adventures").select("messages").eq("character_id", characterId).maybeSingle();
+      fail(error);
+      return toSoloMessages(data?.messages);
     },
   });
 

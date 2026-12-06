@@ -780,6 +780,14 @@ export function CharacterSheet({
             {c.race ? `${c.race} · ` : ""}
             {rules.pathName} · {rules.rank}
           </p>
+          <p className="mt-1 flex flex-wrap gap-2 text-xs tabular-nums sm:hidden" data-testid="vitals-chips">
+            <span className="rounded-sm border border-hp/60 px-1.5 py-0.5 text-hp">
+              {rules.hpLabel} {c.hp}/{c.max_hp}
+            </span>
+            <span className="rounded-sm border border-ki/60 px-1.5 py-0.5 text-ki">
+              {rules.energyLabel} {c.ki}/{c.max_ki}
+            </span>
+          </p>
           {canEdit && !canEditCore ? (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
               <Lock className="size-3 shrink-0" /> Statistics, realm, mastery and currency are set by your Dungeon Master.
@@ -789,7 +797,7 @@ export function CharacterSheet({
       </header>
 
       <Tabs defaultValue="core">
-        <TabsList className="h-auto w-full flex-wrap justify-start">
+        <TabsList className="sticky top-14 z-30 h-auto w-full justify-start overflow-x-auto bg-background/95 backdrop-blur-md sm:static sm:flex-wrap sm:bg-muted sm:backdrop-blur-none">
           <TabsTrigger value="core">Core</TabsTrigger>
           <TabsTrigger value="techniques">Techniques</TabsTrigger>
           <TabsTrigger value="shadows">Shadows</TabsTrigger>

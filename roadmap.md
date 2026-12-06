@@ -29,3 +29,8 @@
 - [x] Ready-made base world maps (two per built-in game) the Dungeon Master can load into a campaign
 - [x] Height and race on every character; random or customise-your-own creation
 - [x] Check the whole app for errors before the owner previews
+- [x] World maps: one per world (Murim world; Transformers Cybertron and Earth; Dragon Ball Earth, Namek, New Namek, Planet Vegeta, King Kai's planet before/after; One Piece; Sword Coast) with famous places the Dungeon Master switches on, plus their own named places
+- [x] AI writes the opening story (saved as a draft) and places each character, from how the Dungeon Master says they come together
+- [x] AI-run Dungeon Master for solo players (60 turns a day per player)
+- [x] Polish the world maps (named places shown on the map, terrain symbols)
+- [x] Phone layout in the style of the D&D 5e app: bottom tab bar, sticky sheet tabs, health chips — owner to say what else should match

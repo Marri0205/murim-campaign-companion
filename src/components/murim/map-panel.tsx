@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Minus, Plus, Sparkles, Trash2 } from "lucide-react";
+import { MapPin, Minus, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -8,7 +8,8 @@ import { EditableText, EmptyNote, Panel } from "@/components/murim/bits";
 import { DiscoveryList, MapLibrary, SecretList, applyMapContents, fitTokens } from "@/components/murim/map-extras";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { generateWorld } from "@/lib/ai.functions";
+import { generateOpening, generateWorld } from "@/lib/ai.functions";
+import { toLandmarks, type Landmark } from "@/lib/base-maps";
 import { discoveriesQuery, mapQuery, npcsQuery, secretsQuery, tokensQuery, type Character, type MapToken } from "@/lib/data";
 import { SKILLS, clamp } from "@/lib/game";
 import {
@@ -27,7 +28,9 @@ import {
   type MapSizeKey,
 } from "@/lib/world";
 
-type Tool = "move" | "npc" | "paint" | "secret";
+type Tool = "move" | "npc" | "paint" | "secret" | "place";
+/** Faint symbols that make terrain readable at a glance. */
+const GLYPH: Record<string, string> = { "^": "▲", T: "♣", "~": "≈", "!": "♨", "*": "✦", ">": "≡", D: "▯", o: "▪", "%": "∴", "#": "" };
 const BLOCKED = new Set(["#", "~", "^", "!"]);
 const KIND_LABEL: Record<string, string> = { pc: "Player", npc: "NPC", mount: "Mount", summon: "Summon" };
 const TOKEN_STYLE: Record<string, string> = {
@@ -57,6 +60,7 @@ export function MapPanel({
   const secrets = useQuery({ ...secretsQuery(campaignId), enabled: isDm });
   const discoveries = useQuery(discoveriesQuery(campaignId));
   const generate = useServerFn(generateWorld);
+  const openWithAi = useServerFn(generateOpening);
 
   const [selected, setSelected] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("move");
@@ -64,7 +68,9 @@ export function MapPanel({
   const [npcName, setNpcName] = useState("");
   const [npcId, setNpcId] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [busy, setBusy] = useState<"map" | "secrets" | null>(null);
+  const [busy, setBusy] = useState<"map" | "secrets" | "opening" | null>(null);
+  const [placeName, setPlaceName] = useState("");
+  const [gathering, setGathering] = useState("");
   const [zoom, setZoom] = useState(26);
   const [hidden, setHidden] = useState({ title: "", detail: "", skill: "perception", dc: 12, radius: 5 });
 
@@ -72,6 +78,7 @@ export function MapPanel({
   const rows = map.data?.rows ?? MAP_ROWS;
   const sizeKey: MapSizeKey = cols > MAP_COLS ? "detailed" : "standard";
   const tiles = normalizeTiles(map.data?.tiles || emptyTiles(cols, rows), cols, rows);
+  const landmarks = toLandmarks(map.data?.landmarks, cols, rows);
   const list = tokens.data ?? [];
   const secretList = secrets.data ?? [];
   const found = discoveries.data ?? [];
@@ -91,10 +98,10 @@ export function MapPanel({
     return refresh();
   };
 
-  const saveMap = async (change: { tiles?: string; name?: string; description?: string; cols?: number; rows?: number }) => {
+  const saveMap = async (change: { tiles?: string; name?: string; description?: string; cols?: number; rows?: number; landmarks?: Landmark[] }) => {
     const next = { campaign_id: campaignId, cols, rows, tiles, ...change };
     queryClient.setQueryData(["campaign", campaignId, "map"], (m: typeof map.data) =>
-      m ? { ...m, ...next } : { name: "Unnamed ground", description: "", updated_at: "", ...next },
+      m ? { ...m, ...next } : { name: "Unnamed ground", description: "", updated_at: "", landmarks: [], ...next },
     );
     const { error } = await supabase.from("campaign_maps").upsert(next);
     if (error) await report(error);
@@ -103,7 +110,12 @@ export function MapPanel({
   const changeSize = async (key: string) => {
     const size = mapSize(key);
     if (size.cols === cols && size.rows === rows) return;
-    await saveMap({ cols: size.cols, rows: size.rows, tiles: resizeTiles(tiles, cols, size.cols, size.rows) });
+    await saveMap({
+      cols: size.cols,
+      rows: size.rows,
+      tiles: resizeTiles(tiles, cols, size.cols, size.rows),
+      landmarks: landmarks.filter((l) => l.x < size.cols && l.y < size.rows),
+    });
     await fitTokens(size.cols, size.rows, list);
     await Promise.all(
       secretList
@@ -133,6 +145,16 @@ export function MapPanel({
   const clickTile = async (x: number, y: number) => {
     if (isDm && tool === "paint") {
       await saveMap({ tiles: paintTile(tiles, cols, x, y, brush) });
+      return;
+    }
+    if (isDm && tool === "place") {
+      const name = placeName.trim().slice(0, 60);
+      if (!name) {
+        toast.error("Name the place first.");
+        return;
+      }
+      setPlaceName("");
+      await saveMap({ landmarks: [...landmarks.filter((l) => l.x !== x || l.y !== y), { name, x, y, note: "" }] });
       return;
     }
     if (isDm && tool === "npc") {
@@ -226,6 +248,7 @@ export function MapPanel({
         cols: dims.cols,
         rows: dims.rows,
         tiles: normalizeTiles(w.rows, dims.cols, dims.rows),
+        landmarks: [],
       });
       if (saved.error) throw new Error(saved.error.message);
       await supabase.from("map_tokens").delete().eq("campaign_id", campaignId).eq("kind", "npc");
@@ -266,6 +289,51 @@ export function MapPanel({
     }
   };
 
+  /** The AI writes the opening chapter (kept as a draft) and puts each character where their story begins. */
+  const writeOpening = async () => {
+    setBusy("opening");
+    try {
+      const result = await openWithAi({ data: { campaignId, prompt: gathering } });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      const chapter = await supabase.from("story_entries").insert({ campaign_id: campaignId, title: result.title, body: result.story, published: false });
+      if (chapter.error) throw new Error(chapter.error.message);
+      const taken = new Set(list.filter((t) => t.kind !== "pc").map((t) => `${t.x},${t.y}`));
+      let placed = 0;
+      for (const start of result.starts) {
+        const c = characters.find((x) => x.id === start.characterId);
+        if (!c) continue;
+        // The nearest open tile to where the AI put them, so nobody starts inside a wall or on someone else.
+        let best = { x: clamp(start.x, 0, cols - 1), y: clamp(start.y, 0, rows - 1) };
+        let bestDist = Number.POSITIVE_INFINITY;
+        for (let i = 0; i < cols * rows; i++) {
+          const x = i % cols;
+          const y = Math.floor(i / cols);
+          const dist = Math.max(Math.abs(x - start.x), Math.abs(y - start.y));
+          if (dist < bestDist && !BLOCKED.has(tiles[i] ?? ".") && !taken.has(`${x},${y}`)) {
+            best = { x, y };
+            bestDist = dist;
+          }
+        }
+        taken.add(`${best.x},${best.y}`);
+        const existing = list.find((t) => t.character_id === c.id);
+        const saved = existing
+          ? await supabase.from("map_tokens").update(best).eq("id", existing.id)
+          : await supabase.from("map_tokens").insert({ campaign_id: campaignId, kind: "pc", character_id: c.id, name: c.name, ...best });
+        if (saved.error) throw new Error(saved.error.message);
+        placed += 1;
+      }
+      toast.success(`"${result.title}" is written`, { description: `Saved as a draft in Story. ${placed} character${placed === 1 ? "" : "s"} placed on the map.` });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The opening could not be saved");
+    } finally {
+      setBusy(null);
+      await refresh();
+    }
+  };
+
   const hideWithAi = async () => {
     setBusy("secrets");
     try {
@@ -285,6 +353,7 @@ export function MapPanel({
   };
 
   const at = new Map(list.map((t) => [`${t.x},${t.y}`, t]));
+  const placeAt = new Map(landmarks.map((l) => [`${l.x},${l.y}`, l]));
   const marks = new Map<string, string>();
   if (isDm) for (const s of secretList) marks.set(`${s.x},${s.y}`, s.title);
   else for (const d of found) marks.set(`${d.x},${d.y}`, d.title);
@@ -331,6 +400,7 @@ export function MapPanel({
                 ["npc", "Place NPC"],
                 ["paint", "Paint terrain"],
                 ["secret", "Hide something"],
+                ["place", "Name a place"],
               ] as const
             ).map(([key, label]) => (
               <Button key={key} size="sm" variant={tool === key ? "default" : "outline"} aria-pressed={tool === key} onClick={() => setTool(key)}>
@@ -353,6 +423,23 @@ export function MapPanel({
               ) : (
                 <p className="self-center text-sm text-muted-foreground">Tap a tile to place them.</p>
               )}
+            </div>
+          ) : null}
+          {tool === "place" ? (
+            <div className="space-y-2">
+              <input aria-label="Place name" placeholder="Place name, then tap its tile, e.g. Kame House" className="field" maxLength={60} value={placeName} onChange={(e) => setPlaceName(e.target.value)} />
+              {landmarks.length > 0 ? (
+                <ul className="flex flex-wrap gap-2" aria-label="Named places">
+                  {landmarks.map((l) => (
+                    <li key={`${l.x},${l.y}`} className="flex items-center gap-1 rounded-md border border-border bg-background/50 py-0.5 pl-2 pr-0.5 text-xs">
+                      {l.name}
+                      <Button size="icon" variant="ghost" className="size-6" aria-label={`Remove place ${l.name}`} onClick={() => void saveMap({ landmarks: landmarks.filter((x) => x !== l) })}>
+                        <Trash2 />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
           {tool === "paint" ? (
@@ -410,6 +497,23 @@ export function MapPanel({
           <p className="text-xs text-muted-foreground">
             Generating a map replaces the terrain, the NPC tokens and the hidden things, in the size chosen above. It can take up to a minute.
           </p>
+          <div className="grid gap-2 border-t border-border pt-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <textarea
+              aria-label="How the party comes together"
+              placeholder="How does the party come together? e.g. Each was hired separately to guard the same caravan out of Kaifeng"
+              className="field h-auto py-2"
+              rows={2}
+              maxLength={800}
+              value={gathering}
+              onChange={(e) => setGathering(e.target.value)}
+            />
+            <Button variant="secondary" className="self-start" disabled={busy !== null} onClick={() => void writeOpening()}>
+              <Sparkles /> {busy === "opening" ? "Writing the opening…" : "Write opening and place party"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The AI writes the first chapter from this map, its named places and the characters in the campaign, saves it as a draft under Story, and puts each character where their story begins.
+          </p>
           <MapLibrary campaignId={campaignId} current={map.data} secrets={secretList} tokens={list} />
         </div>
       ) : null}
@@ -426,16 +530,18 @@ export function MapPanel({
             const y = Math.floor(i / cols);
             const token = at.get(`${x},${y}`);
             const mark = marks.get(`${x},${y}`);
+            const landmark = placeAt.get(`${x},${y}`);
             const isSelected = token?.id === selected;
             return (
               <button
                 key={i}
                 type="button"
-                aria-label={`${token ? `${token.name} at ${x + 1}, ${y + 1}` : `Tile ${x + 1}, ${y + 1}`}${mark ? ` — hidden: ${mark}` : ""}`}
-                title={mark}
+                aria-label={`${token ? `${token.name} at ${x + 1}, ${y + 1}` : `Tile ${x + 1}, ${y + 1}`}${landmark ? ` — ${landmark.name}` : ""}${mark ? ` — hidden: ${mark}` : ""}`}
+                title={landmark ? `${landmark.name}${landmark.note ? ` — ${landmark.note}` : ""}` : mark}
+                data-place={landmark?.name}
                 data-token={token?.kind}
                 data-hidden={mark ? "true" : undefined}
-                className="relative aspect-square min-w-0 hover:brightness-150 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring"
+                className={`relative aspect-square min-w-0 hover:brightness-150 focus-visible:z-10 ${landmark ? "z-[5]" : ""} focus-visible:outline-2 focus-visible:outline-ring`}
                 style={{ background: terrainColor(tiles[i] ?? ".") }}
                 onClick={() => {
                   if (token && tool === "move") {
@@ -445,6 +551,22 @@ export function MapPanel({
                   void clickTile(x, y);
                 }}
               >
+                {!token && !landmark && GLYPH[tiles[i] ?? ""] ? (
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center leading-none text-foreground/30" style={{ fontSize: `${zoom * 0.5}px` }}>
+                    {GLYPH[tiles[i] ?? ""]}
+                  </span>
+                ) : null}
+                {landmark ? (
+                  <span aria-hidden="true" className="pointer-events-none absolute inset-0">
+                    {token ? null : <MapPin className="absolute inset-[12%] size-[76%] text-gold drop-shadow-[0_1px_1px_black]" />}
+                    <span
+                      className="absolute left-1/2 top-full -translate-x-1/2 whitespace-nowrap rounded-sm bg-background/80 px-1 font-display leading-tight text-gold"
+                      style={{ fontSize: `${Math.max(9, zoom * 0.36)}px` }}
+                    >
+                      {landmark.name}
+                    </span>
+                  </span>
+                ) : null}
                 {mark ? <span aria-hidden="true" className="absolute right-0 top-0 size-[38%] rounded-bl-full bg-gold" /> : null}
                 {token ? (
                   <span

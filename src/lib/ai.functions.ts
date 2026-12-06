@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { toLandmarks } from "@/lib/base-maps";
 import { SKILLS } from "@/lib/game";
 import { TERRAIN, mapSize, type GeneratedWorld } from "@/lib/world";
 
@@ -168,6 +169,95 @@ export const generateWorld = createServerFn({ method: "POST" })
         return { ok: false, error: "The AI helper could not finish that request." };
       }
       console.error("AI helper returned an unreadable answer", error);
+      return { ok: false, error: "The AI helper gave an answer that could not be used. Try again." };
+    }
+  });
+
+const openingInput = z.object({
+  campaignId: z.string().uuid(),
+  /** How the Dungeon Master wants the party to come together. */
+  prompt: z.string().trim().max(800),
+});
+const openingSchema = z.object({
+  title: z.string(),
+  story: z.string(),
+  starts: z.array(z.object({ characterId: z.string(), x: z.number(), y: z.number() })).max(40),
+});
+const OPENING_JSON = object({
+  title: str,
+  story: str,
+  starts: { type: "array", items: object({ characterId: str, x: int, y: int }) },
+});
+
+type Opening = { ok: true; title: string; story: string; starts: { characterId: string; x: number; y: number }[] } | { ok: false; error: string };
+
+/**
+ * The Dungeon Master's AI helper for the first session: writes the opening chapter and says where on the
+ * map each character begins, from how the Dungeon Master wants them to come together.
+ */
+export const generateOpening = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => openingInput.parse(d))
+  .handler(async ({ data, context }): Promise<Opening> => {
+    const campaign = await context.supabase.from("campaigns").select("name, description, dm_id").eq("id", data.campaignId).maybeSingle();
+    if (!campaign.data || campaign.data.dm_id !== context.userId) {
+      return { ok: false, error: "Only this campaign's Dungeon Master can use the AI helper." };
+    }
+    const [party, map, systems] = await Promise.all([
+      context.supabase.from("characters").select("id, name, title, race, martial_path, system_id, backstory").eq("campaign_id", data.campaignId),
+      context.supabase.from("campaign_maps").select("name, description, cols, rows, tiles, landmarks").eq("campaign_id", data.campaignId).maybeSingle(),
+      context.supabase.from("game_systems").select("id, name"),
+    ]);
+    const characters = party.data ?? [];
+    if (characters.length === 0) return { ok: false, error: "No characters have joined this campaign yet." };
+    const drawn = map.data;
+    if (!drawn?.tiles) return { ok: false, error: "Load or draw a map first, so the party has somewhere to start." };
+
+    const gameOf = (systemId: string | null) => systems.data?.find((s) => s.id === systemId)?.name ?? "Murim: King of Assassins";
+    const places = toLandmarks(drawn.landmarks, drawn.cols, drawn.rows);
+    const grid = Array.from({ length: drawn.rows }, (_, r) => drawn.tiles.slice(r * drawn.cols, (r + 1) * drawn.cols)).join("\n");
+    const brief = [
+      `Campaign: ${campaign.data.name}. ${campaign.data.description}`,
+      `Game: ${gameOf(characters[0]?.system_id ?? null)}`,
+      `Map: ${drawn.name}. ${drawn.description}`,
+      `Named places (x, y): ${places.length > 0 ? places.map((l) => `${l.name} (${l.x}, ${l.y})`).join("; ") : "none"}`,
+      `Map grid, one row per line (${LEGEND}):\n${grid}`,
+      `Characters:\n${characters
+        .map((c) => `- id ${c.id}: ${c.name}${c.title ? `, "${c.title}"` : ""}${c.race ? `, ${c.race}` : ""}${c.system_id ? "" : `, ${c.martial_path} path`}. ${c.backstory.slice(0, 400)}`)
+        .join("\n")}`,
+      `How the Dungeon Master wants them to come together: ${data.prompt || "Decide something fitting."}`,
+    ].join("\n\n");
+
+    const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
+    try {
+      const stream = await streamResponse({
+        model: "openai/gpt-6.1-sol",
+        instructions: `You are a game master's assistant. Write the opening chapter of a tabletop RPG campaign for the Dungeon Master to read aloud, faithful to the game's setting and to its original source where it has one.
+"title" is a short chapter title. "story" is 3 to 5 paragraphs in the second person plural, naming every character, set in the named places of this map, following how the Dungeon Master wants the party to come together, and ending on a moment where the players must act.
+"starts" has exactly one entry per character, using the character's id exactly as given, with the x and y of the walkable tile where that character begins (x from 0 to ${drawn.cols - 1}, y from 0 to ${drawn.rows - 1}). Put characters who begin together on neighbouring tiles and characters who begin apart at the places the story gives them. Never use a wall, water, rock or fire tile.`,
+        input: [{ role: "user", content: brief }],
+        text: { format: { type: "json_schema", name: "opening", schema: OPENING_JSON, strict: true } },
+      });
+      let text = "";
+      for await (const event of stream) {
+        if (event.type === "response.output_text.delta") text += event.delta;
+      }
+      const opening = openingSchema.parse(JSON.parse(text));
+      const known = new Set(characters.map((c) => c.id));
+      return {
+        ok: true,
+        title: opening.title.trim().slice(0, 120) || "The Opening",
+        story: opening.story.trim().slice(0, 20000),
+        starts: opening.starts.filter((s) => known.has(s.characterId)).map((s) => ({ characterId: s.characterId, x: Math.round(s.x), y: Math.round(s.y) })),
+      };
+    } catch (error) {
+      if (error instanceof GatewayError) {
+        console.error("AI opening failed", error.code, error.httpStatus);
+        if (error.httpStatus === 402) return { ok: false, error: "The AI helper is out of credits. Add AI credits to the workspace and try again." };
+        if (error.httpStatus === 429) return { ok: false, error: "The AI helper is busy. Wait a moment and try again." };
+        return { ok: false, error: "The AI helper could not finish that request." };
+      }
+      console.error("AI opening returned an unreadable answer", error);
       return { ok: false, error: "The AI helper gave an answer that could not be used. Try again." };
     }
   });

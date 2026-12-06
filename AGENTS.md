@@ -36,7 +36,7 @@ use the editor.
 - Player-vs-Dungeon-Master permissions on a character are decided by `guard_character_update`; a new locked field must be added there as well as hidden in the sheet.
 - Campaign screens call `useCampaignRealtime(campaignId)` once per page and use query keys starting `["campaign", id]` or `["campaign-characters", id]`, which that hook refreshes.
 - The app is dark-only; colors and fonts are tokens in `src/styles.css` (`gold`, `crimson`, `violet`, `hp`, `ki`).
-- AI calls go through `generateWorld` in `src/lib/ai.functions.ts` (server-side, Dungeon Master only, structured JSON); the browser saves the result through RLS, so the AI never writes to the database itself.
+- Dungeon Master AI helpers (`generateWorld`, `generateOpening` in `src/lib/ai.functions.ts`) are server-side, DM-only and return structured JSON the browser saves through RLS. Solo play (`soloTurn`, `src/lib/solo.functions.ts`) alone writes `solo_adventures`, server-side, so its daily turn cap cannot be bypassed.
 - Admin role is granted only by `redeemAdminCode` (`src/lib/admin.functions.ts`), which compares against the `ADMIN_ACCESS_CODE` secret server-side; the code never appears in source.
 - Custom games (`game_systems`) are free to create; the insert policy only checks ownership. Publishing one (`is_public`) is the paid right, enforced by `guard_game_system_public`, never only in the UI.
 - Custom rule sets change labels and stats through `rulesFor()` in `src/hooks/use-systems.ts`; screens read a character through it instead of Murim constants.
@@ -50,4 +50,6 @@ use the editor.
 - `campaign_activity` is written only by the `characters_log_additions` trigger; a new JSON list on `characters` must be added there to show in the Dungeon Master's log.
 - The site is "DND Plus"; its built-in games are `GAMES` in `src/lib/games.ts`, each a `game_systems` row with `is_builtin` and a `theme` whose colors are the `:root[data-game]` blocks in `src/styles.css`, applied by `useGameTheme`: a new game needs all three.
 - `subscriptions` (the $25-a-month public plan, one per game) is written only by the signed payment webhook (`src/routes/api/public/payments/webhook.ts`), which also flips `is_public`; the browser can never grant itself a paid right.
-- `RACES` (`src/lib/races.ts`, canon-only for licensed games; `raceIsOpen()` allows typed races) and ready-made worlds (`src/lib/base-maps.ts`) are per game: a new built-in game adds to both. `race`, `height`, `body_weight` are locked in `guard_character_update`.
+- `RACES` (`src/lib/races.ts`, canon-only for licensed games; `raceIsOpen()` allows typed races) and ready-made maps (`src/lib/base-maps.ts`: terrain shapes plus switchable `places`) are per game: a new built-in game adds to both. `race`, `height`, `body_weight` are locked in `guard_character_update`.
+- Named places on a map are the `landmarks` JSON on `campaign_maps` (copied to `saved_maps`), read through `toLandmarks()`: the live map stays one row.
+- Phones use the bottom tab bar in `_authenticated/route.tsx`; a new main section is added to its `NAV` (max four fit).

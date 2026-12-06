@@ -71,6 +71,13 @@
       "when": 1796595437783,
       "tag": "0009_character_race_height",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796596459684,
+      "tag": "0010_landmarks_and_solo_adventures",
+      "breakpoints": true
     }
   ]
 }

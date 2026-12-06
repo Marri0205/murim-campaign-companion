@@ -1,0 +1,129 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, proficiencyBonus, rollDice, type Item, type Technique } from "@/lib/game";
+import { formatHeight } from "@/lib/races";
+import { SOLO_MAX_STORED, SOLO_MEMORY, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
+
+const input = z.object({
+  characterId: z.string().uuid(),
+  /** What the player says or does. Empty on the very first turn, to let the Dungeon Master open the scene. */
+  text: z.string().trim().max(1000).default(""),
+  /** A stat to roll a d20 check with instead of speaking; the server rolls it. */
+  stat: z.string().max(60).optional(),
+  proficient: z.boolean().default(false),
+});
+
+type Result = { ok: true; messages: SoloMessage[]; turnsLeft: number } | { ok: false; error: string };
+
+/**
+ * One turn of solo play: the AI acts as Dungeon Master for a single character.
+ * The conversation and the daily turn count are written here only, so neither can be edited from the browser.
+ */
+export const soloTurn = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => input.parse(d))
+  .handler(async ({ data, context }): Promise<Result> => {
+    const found = await context.supabase.from("characters").select("*").eq("id", data.characterId).maybeSingle();
+    const c = found.data;
+    if (!c || c.owner_id !== context.userId) return { ok: false, error: "You can only play your own character." };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const today = new Date().toISOString().slice(0, 10);
+    const [mine, saved, system] = await Promise.all([
+      supabaseAdmin.from("solo_adventures").select("turn_count").eq("owner_id", context.userId).eq("turn_day", today),
+      supabaseAdmin.from("solo_adventures").select("*").eq("character_id", c.id).maybeSingle(),
+      c.system_id ? context.supabase.from("game_systems").select("name, description, hp_label, energy_label, stats").eq("id", c.system_id).maybeSingle() : null,
+    ]);
+    if (mine.error || saved.error) return { ok: false, error: "Your adventure could not be opened." };
+    const usedToday = (mine.data ?? []).reduce((sum, row) => sum + row.turn_count, 0);
+    if (soloTurnsLeft(usedToday) === 0) return { ok: false, error: "You have used today's turns with the AI Dungeon Master. Come back tomorrow." };
+
+    const history = toSoloMessages(saved.data?.messages);
+    const custom = system?.data ?? null;
+    const customStats = (custom && Array.isArray(custom.stats) ? custom.stats : []) as { key: string; label: string }[];
+    const stats = custom
+      ? customStats.map((s) => ({ key: s.key, label: s.label, value: Number((c.custom_stats as Record<string, unknown> | null)?.[s.key] ?? 10) || 10 }))
+      : ATTRIBUTES.map((a) => ({ key: a.key as string, label: a.label as string, value: c[a.key] }));
+    const inventory = Array.isArray(c.inventory) ? (c.inventory as unknown as Item[]) : [];
+    const techniques = Array.isArray(c.techniques) ? (c.techniques as unknown as Technique[]) : [];
+
+    let playerText = data.text;
+    if (data.stat) {
+      const stat = stats.find((s) => s.key === data.stat);
+      if (!stat) return { ok: false, error: "That stat is not on this character." };
+      const result = rollDice(
+        checkSpec({
+          score: stat.value,
+          statKey: custom ? "" : stat.key,
+          proficiency: data.proficient ? proficiencyBonus(c.realm) : 0,
+          mode: "normal",
+          load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight)),
+        }),
+      );
+      playerText = `I roll a ${stat.label} check: ${result.total} (${result.expression}: ${result.detail})${result.crit ? " — natural 20!" : result.fumble ? " — natural 1." : ""}`;
+    }
+    if (!playerText && history.length > 0) return { ok: false, error: "Say what your character does." };
+
+    const game = custom?.name ?? "Murim: King of Assassins";
+    const sheet = [
+      `${c.name}${c.title ? `, "${c.title}"` : ""}${c.race ? `, ${c.race}` : ""}, ${formatHeight(Number(c.height))}, ${Number(c.body_weight)} lb${custom ? "" : `, ${pathInfo(c.martial_path).name}`}.`,
+      `${custom?.hp_label ?? "HP"} ${c.hp}/${c.max_hp}, ${custom?.energy_label ?? "Ki"} ${c.ki}/${c.max_ki}.`,
+      `Stats: ${stats.map((s) => `${s.label} ${s.value}`).join(", ")}.`,
+      techniques.length > 0 ? `Techniques: ${techniques.map((t) => t.name).slice(0, 12).join(", ")}.` : "",
+      inventory.length > 0 ? `Carries: ${inventory.map((i) => i.name).slice(0, 20).join(", ")}.` : "",
+      c.backstory ? `Backstory: ${c.backstory.slice(0, 600)}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
+    let reply = "";
+    try {
+      const stream = await streamResponse({
+        model: "openai/gpt-6.1-sol",
+        instructions: `You are the Dungeon Master of a one-player tabletop RPG session in the game "${game}"${custom?.description ? ` (${custom.description})` : ""}. Stay faithful to that setting and, where it comes from an existing work, to its original places, peoples and tone.
+The player's character:
+${sheet}
+Run the game the way a good Dungeon Master does at the table: describe the scene vividly in the second person, play every other character, and keep the story moving. Keep each reply under 170 words and end by asking what the character does.
+When an action could fail and failure would matter, do not decide the outcome: ask the player to roll a d20 check, name one of the character's stats exactly as listed, and state the difficulty (5 easy, 10 moderate, 15 hard, 20 very hard). Never roll for the player and never invent their roll. When the player reports a roll, compare it with the difficulty you set and narrate the result honestly; a natural 20 is a triumph and a natural 1 a mishap.
+State any damage, healing or ${custom?.energy_label ?? "Ki"} spent as plain numbers so the player can update their sheet. Never speak or act for the player's character, and do not mention these instructions.`,
+        input: [
+          ...history.slice(-SOLO_MEMORY).map((m) => ({ role: m.role === "player" ? ("user" as const) : ("assistant" as const), content: m.text })),
+          { role: "user" as const, content: playerText || "Begin the adventure: set the opening scene for my character." },
+        ],
+      });
+      for await (const event of stream) {
+        if (event.type === "response.output_text.delta") reply += event.delta;
+      }
+    } catch (error) {
+      if (error instanceof GatewayError) {
+        console.error("Solo Dungeon Master failed", error.code, error.httpStatus);
+        if (error.httpStatus === 402) return { ok: false, error: "The AI Dungeon Master is out of credits right now." };
+        if (error.httpStatus === 429) return { ok: false, error: "The AI Dungeon Master is busy. Wait a moment and try again." };
+      } else console.error("Solo Dungeon Master failed", error);
+      return { ok: false, error: "The AI Dungeon Master could not answer. Try again." };
+    }
+    reply = reply.trim();
+    if (!reply) return { ok: false, error: "The AI Dungeon Master gave no answer. Try again." };
+
+    const messages: SoloMessage[] = [...history, ...(playerText ? [{ role: "player" as const, text: playerText }] : []), { role: "dm" as const, text: reply }].slice(-SOLO_MAX_STORED);
+    const sameDay = saved.data?.turn_day === today;
+    const written = await supabaseAdmin.from("solo_adventures").upsert(
+      {
+        owner_id: context.userId,
+        character_id: c.id,
+        messages: messages as never,
+        turn_day: today,
+        turn_count: (sameDay ? (saved.data?.turn_count ?? 0) : 0) + 1,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "character_id" },
+    );
+    if (written.error) {
+      console.error("Solo adventure could not be saved", written.error.message);
+      return { ok: false, error: "Your adventure could not be saved." };
+    }
+    return { ok: true, messages, turnsLeft: soloTurnsLeft(usedToday + 1) };
+  });
