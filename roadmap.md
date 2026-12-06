@@ -44,8 +44,8 @@
 - [x] Generate button for a character's name, in the style of its game (plain names for custom games)
 - [x] More One Piece races, all from the original series
 - [x] More Dragon Ball races; each game uses its own power system (stages only in Murim; Transformers grow by Energon and installed parts)
-- [ ] One Piece: Haki and Devil Fruit are gained in play; six basic stats with modifiers — built, fixing a save glitch found in testing
-- [ ] Weight and height judged against the character's own race (Transformers are huge and heavy without losing speed)
-- [ ] Transformers vehicle mode that makes movement faster
-- [ ] In every game, hit dice, HP, AC and the like rise from the stat modifiers
-- [ ] One Piece: when the Dungeon Master grants a Devil Fruit its abilities are added to the character, and each move costs stamina
+- [x] One Piece: Haki and Devil Fruit are gained in play; six basic stats with modifiers
+- [x] Weight and height judged against the character's own race (Transformers are huge and heavy without losing speed)
+- [x] Transformers vehicle mode that makes movement faster
+- [x] In every game, hit dice, HP, AC and the like rise from the stat modifiers
+- [x] One Piece: when the Dungeon Master grants a Devil Fruit its abilities are added to the character, and each move costs stamina

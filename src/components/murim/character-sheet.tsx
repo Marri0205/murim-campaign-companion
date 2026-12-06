@@ -10,7 +10,8 @@ import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
 import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
-import { HAKI_TYPES, toPirateTraits, type PirateTraits } from "@/lib/power";
+import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
+import { HAKI_TYPES, VEHICLE_SPEED, altModeName, combatNumbers, toPirateTraits, type PirateTraits } from "@/lib/power";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
   MARTIAL_PATHS,
@@ -134,12 +135,30 @@ function Vital({
 function PirateTraitsEditor({ c, save, canEditCore }: Pick<TabProps, "c" | "save" | "canEditCore">) {
   const traits = toPirateTraits(c.traits);
   const write = (next: PirateTraits) => void save({ traits: { devil_fruit: next.devilFruit, haki: next.haki } });
+  /** Granting a fruit records it and adds its moves to the character's techniques in the same save. */
+  const grant = (name: string) => {
+    const fruit = name.trim().slice(0, 80);
+    void save({ traits: { devil_fruit: fruit, haki: traits.haki }, techniques: withDevilFruit(c.techniques, fruit, newId) });
+    const added = withDevilFruit([], fruit, newId).length;
+    if (fruit) toast.success(added > 0 ? `${fruit} granted: ${added} moves added under Techniques` : `${fruit} granted. Add its moves under Techniques.`);
+  };
   return (
     <div className="mt-4 space-y-3 border-t border-border pt-4">
       <div>
         <p className="text-xs uppercase tracking-wider text-muted-foreground">Devil Fruit</p>
         {canEditCore ? (
-          <EditableText label="Devil Fruit" value={traits.devilFruit} placeholder="None yet" className="mt-1" onCommit={(devilFruit) => write({ ...traits, devilFruit: devilFruit.slice(0, 80) })} />
+          <div className="mt-1 grid gap-2 sm:grid-cols-2">
+            <select aria-label="Grant a Devil Fruit" className="field" value="" onChange={(e) => (e.target.value === "none" ? grant("") : e.target.value ? grant(e.target.value) : undefined)}>
+              <option value="">Grant a Devil Fruit…</option>
+              {DEVIL_FRUITS.map((f) => (
+                <option key={f.name} value={f.name}>
+                  {f.name} ({f.kind})
+                </option>
+              ))}
+              <option value="none">Take the fruit away</option>
+            </select>
+            <EditableText label="Devil Fruit" value={traits.devilFruit} placeholder="None yet, or type another fruit" onCommit={grant} />
+          </div>
         ) : (
           <p className="text-sm">{traits.devilFruit || "None yet"}</p>
         )}
@@ -162,9 +181,65 @@ function PirateTraitsEditor({ c, save, canEditCore }: Pick<TabProps, "c" | "save
         </div>
       </fieldset>
       <p className="text-xs text-muted-foreground">
-        Both are gained during play. Once a kind of Haki is awakened, raise Maximum Haki under Vitality so it can be spent.
+        Both are gained during play. A granted fruit's moves appear under Techniques at once, and every move spends Stamina.
       </p>
     </div>
+  );
+}
+
+/** Numbers that follow from the stat modifiers in every game, plus a Transformer's vehicle mode. */
+function CombatPanel({ c, save, canEdit, canEditCore, rules }: TabProps) {
+  const isBot = rules.power.kind === "upgrades";
+  const n = combatNumbers(rules.stats, rules.power.level, isBot && c.alt_mode);
+  const mode = altModeName(c.traits);
+  const traits = c.traits && typeof c.traits === "object" && !Array.isArray(c.traits) ? c.traits : {};
+  const cells: [string, string][] = [
+    ["Armor Class", String(n.armorClass)],
+    ["Initiative", formatMod(n.initiative)],
+    ["Hit dice", `${n.hitDice}${n.hitDieBonus === 0 ? "" : ` ${formatMod(n.hitDieBonus)} each`}`],
+    ["Speed", `${n.speed} ft`],
+  ];
+  return (
+    <Panel title="Combat" hanzi="戰">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {cells.map(([label, value]) => (
+          <div key={label} className="rounded-md border border-border bg-background/50 p-2 text-center">
+            <p className="truncate text-xs tracking-widest text-muted-foreground">{label}</p>
+            <p className="font-display text-xl text-gold">{value}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <p className="min-w-0 text-sm text-muted-foreground">
+          {rules.hpLabel} from the modifiers at this level: <span className="text-foreground">{n.maxHp.toLocaleString("en-US")}</span>
+        </p>
+        {canEditCore && c.max_hp !== n.maxHp ? (
+          <Button size="sm" variant="outline" onClick={() => void save({ max_hp: n.maxHp, hp: Math.min(c.hp, n.maxHp) })}>
+            Set maximum to {n.maxHp.toLocaleString("en-US")}
+          </Button>
+        ) : null}
+      </div>
+      {isBot ? (
+        <div className="mt-3 space-y-2 border-t border-border pt-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+            <p className="min-w-0 text-sm">
+              {c.alt_mode ? `In vehicle mode${mode ? ` (${mode})` : ""}: moving ${VEHICLE_SPEED} times as fast.` : "In robot mode."}
+            </p>
+            {canEdit ? (
+              <Button size="sm" variant={c.alt_mode ? "secondary" : "default"} onClick={() => void save({ alt_mode: !c.alt_mode })}>
+                {c.alt_mode ? "Return to robot mode" : "Transform to vehicle"}
+              </Button>
+            ) : null}
+          </div>
+          {canEditCore ? (
+            <EditableText label="Vehicle mode" value={mode} placeholder="Vehicle mode, e.g. Sports car, Jet" onCommit={(v) => void save({ traits: { ...traits, alt_mode_name: v.slice(0, 60) } })} />
+          ) : null}
+        </div>
+      ) : null}
+      <p className="mt-3 text-xs text-muted-foreground">
+        These rise with the modifiers: Armor Class, initiative and speed from Dexterity (or the stat that plays it), hit dice and {rules.hpLabel} from Constitution and level.
+      </p>
+    </Panel>
   );
 }
 
@@ -294,6 +369,8 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
         </div>
         ) : null}
       </Panel>
+
+      <CombatPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
 
       <Panel title="Attributes" hanzi="體">
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 lg:grid-cols-3 xl:grid-cols-6">
@@ -581,7 +658,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const weight = carriedWeight(c.inventory);
   const strength = rules.system ? 10 : c.strength;
   const bodyWeight = Number(c.body_weight);
-  const load = encumbrance(weight, strength, bodyWeight);
+  const load = encumbrance(weight, strength, bodyWeight, rules.usualWeight);
   const patchItem = (id: string, change: Partial<Item>) =>
     void save({ inventory: c.inventory.map((i) => (i.id === id ? { ...i, ...change } : i)) });
 
@@ -602,9 +679,9 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
         </div>
       </Panel>
       <Panel title="Carried weight" hanzi="重">
-        <Meter label="Load" tone="gold" value={Math.min(weight, carryCapacity(strength))} max={carryCapacity(strength)} />
+        <Meter label="Load" tone="gold" value={Math.min(weight, carryCapacity(strength, rules.usualWeight))} max={carryCapacity(strength, rules.usualWeight)} />
         <p data-testid="load-status" className={`mt-2 text-sm ${load.level === "light" ? "text-muted-foreground" : "text-crimson"}`}>
-          {weight} lb of {carryCapacity(strength)} lb · {load.label}
+          {weight} lb of {carryCapacity(strength, rules.usualWeight)} lb · {load.label}
           {load.level !== "light" ? ` — ${formatMod(load.penalty)} to every check${load.physicalDisadvantage ? ", disadvantage on Strength, Dexterity and Constitution" : ""}` : ""}
         </p>
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 border-t border-border pt-3">
@@ -614,8 +691,9 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
               Strength rolls {formatMod(load.shift.strength)}, Dexterity rolls {formatMod(load.shift.dexterity)}
             </span>
             <span className="mt-1 block text-xs">
-              Every full 100 lb over {DEFAULT_BODY_WEIGHT} adds 1 to Strength rolls and takes 1 from Dexterity rolls (up to 3). Under
-              100 lb it is the other way round.
+              {rules.usualWeight
+                ? `Weight is judged against this character's kind (usually ${rules.usualWeight[0].toLocaleString("en-US")} to ${rules.usualWeight[1].toLocaleString("en-US")} lb): well over that adds to Strength rolls and takes from Dexterity rolls (up to 3); under it is the other way round.`
+                : `Every full 100 lb over ${DEFAULT_BODY_WEIGHT} adds 1 to Strength rolls and takes 1 from Dexterity rolls (up to 3). Under 100 lb it is the other way round.`}
             </span>
           </p>
           <label className="text-xs uppercase tracking-wider text-muted-foreground">
@@ -894,7 +972,7 @@ export function CharacterSheet({
               roller={c.name}
               checks={rules.stats}
               proficiency={rules.power.proficiency}
-              load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight))}
+              load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight)}
               characterId={c.owner_id === userId ? c.id : undefined}
             />
           </Panel>

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, rollDice, type Item, type Technique } from "@/lib/game";
 import { pirateTraitsLine, standing, toPirateTraits } from "@/lib/power";
-import { formatHeight } from "@/lib/races";
+import { findRace, formatHeight } from "@/lib/races";
 import { SOLO_MAX_STORED, SOLO_MEMORY, SOLO_PASS_PRICE, soloAllowed, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
 
 const input = z.object({
@@ -84,7 +84,7 @@ export const soloTurn = createServerFn({ method: "POST" })
           statKey: custom ? "" : stat.key,
           proficiency: data.proficient ? power.proficiency : 0,
           mode: "normal",
-          load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight)),
+          load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight), findRace(custom ? custom.theme : "murim", c.race)?.weight),
         }),
       );
       playerText = `I roll a ${stat.label} check: ${result.total} (${result.expression}: ${result.detail})${result.crit ? " — natural 20!" : result.fumble ? " — natural 1." : ""}`;

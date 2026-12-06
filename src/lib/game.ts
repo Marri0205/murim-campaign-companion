@@ -233,8 +233,13 @@ export function carriedWeight(items: readonly Pick<Item, "qty" | "weight">[]) {
 }
 
 /** A character carries Strength x 15 lb; past x 5 they are encumbered, past x 10 heavily. */
-export function carryCapacity(strength: number) {
-  return Math.max(1, strength) * 15;
+/** How much bigger than a 150 lb human the character's race usually is; 1 when the race is not listed. */
+function sizeFactor(usual?: readonly [number, number]) {
+  return usual ? clamp((usual[0] + usual[1]) / 2 / DEFAULT_BODY_WEIGHT, 0.1, 100_000) : 1;
+}
+
+export function carryCapacity(strength: number, usual?: readonly [number, number]) {
+  return Math.round(Math.max(1, strength) * 15 * sizeFactor(usual));
 }
 
 export const DEFAULT_BODY_WEIGHT = 150;
@@ -270,8 +275,7 @@ export type Encumbrance = {
 /** How a character's load affects rolls. Without a body weight only the carrying rules apply. */
 export function encumbrance(weight: number, strength: number, bodyWeight?: number, usual?: readonly [number, number]): Encumbrance {
   // Bigger peoples carry more: the carrying limits scale with how heavy the race usually is next to a 150 lb human.
-  const size = usual ? clamp((usual[0] + usual[1]) / 2 / DEFAULT_BODY_WEIGHT, 0.1, 100_000) : 1;
-  const s = Math.max(1, strength) * size;
+  const s = Math.max(1, strength) * sizeFactor(usual);
   const shift = bodyWeight === undefined ? { strength: 0, dexterity: 0 } : weightShift(bodyWeight, weight, usual);
   if (weight > s * 10) return { level: "heavy", label: "Heavily encumbered", penalty: -5, physicalDisadvantage: true, shift };
   if (weight > s * 5) return { level: "encumbered", label: "Encumbered", penalty: -2, physicalDisadvantage: false, shift };

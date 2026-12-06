@@ -13,6 +13,7 @@ import {
   type RollResult,
 } from "@/lib/game";
 import { standing } from "@/lib/power";
+import { findRace } from "@/lib/races";
 import { secretsFound } from "@/lib/world";
 
 const input = z.object({
@@ -50,7 +51,7 @@ export const rollSkillCheck = createServerFn({ method: "POST" })
         statKey: custom ? "" : skill.ability,
         proficiency: data.proficient ? standing(theme, c, tiers).proficiency : 0,
         mode: data.mode,
-        load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight)),
+        load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight), findRace(theme, c.race)?.weight),
       }),
     );
     const label = `${skill.label} check`;

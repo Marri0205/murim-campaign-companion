@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { systemsQuery, type Character, type GameSystem } from "@/lib/data";
 import { ATTRIBUTES, pathInfo } from "@/lib/game";
 import { standing, type Standing } from "@/lib/power";
+import { findRace } from "@/lib/races";
 
 export type SheetRules = {
   system: GameSystem | null;
@@ -14,6 +15,8 @@ export type SheetRules = {
   rank: string;
   /** How this character grows stronger in its game. */
   power: Standing;
+  /** Usual weight range of the character's race, when the game lists it: weight is judged against it. */
+  usualWeight: readonly [number, number] | undefined;
   stats: { key: string; label: string; short: string; value: number }[];
 };
 
@@ -30,6 +33,7 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
       pathName: path.name,
       rank: standing("murim", c).rank,
       power: standing("murim", c),
+      usualWeight: findRace("murim", c.race)?.weight,
       stats: ATTRIBUTES.map((a) => ({ key: a.key, label: a.label, short: a.short, value: c[a.key] })),
     };
   }
@@ -42,6 +46,7 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
     pathName: system.name,
     rank: power.rank,
     power,
+    usualWeight: findRace(system.theme, c.race)?.weight,
     stats: system.stats.map((s) => ({
       key: s.key,
       label: s.label,
