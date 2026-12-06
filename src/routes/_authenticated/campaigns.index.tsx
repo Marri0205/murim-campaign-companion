@@ -5,9 +5,11 @@ import { toast } from "sonner";
 
 import { EmptyNote, Panel, RouteError, RouteNotFound } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
+import { useSystems } from "@/hooks/use-systems";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { campaignsQuery } from "@/lib/data";
+import { campaignGameChoices, gameOf } from "@/lib/games";
 
 export const Route = createFileRoute("/_authenticated/campaigns/")({
   head: () => ({
@@ -32,6 +34,8 @@ function CampaignsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: campaigns } = useSuspenseQuery(campaignsQuery());
+  const systems = useSystems();
+  const games = campaignGameChoices(systems, user.id);
 
   const join = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -53,7 +57,7 @@ function CampaignsPage() {
     if (!name) return;
     const { data, error } = await supabase
       .from("campaigns")
-      .insert({ dm_id: user.id, name, description: String(f.get("description") ?? "").trim() })
+      .insert({ dm_id: user.id, name, description: String(f.get("description") ?? "").trim(), system_id: String(f.get("game") ?? "") || null })
       .select("id")
       .single();
     if (error) {
@@ -75,10 +79,23 @@ function CampaignsPage() {
           </form>
         </Panel>
         <Panel title="Start a campaign as Dungeon Master" hanzi="主">
-          <form onSubmit={create} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <form onSubmit={create} className="grid gap-2 sm:grid-cols-2">
+            <label className="grid gap-1 text-xs uppercase tracking-wider text-muted-foreground sm:col-span-2">
+              Game
+              <select name="game" aria-label="Game" defaultValue="" className="field text-sm normal-case tracking-normal text-foreground">
+                {games.map((g) => (
+                  <option key={g.value} value={g.value}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <input name="name" required maxLength={80} aria-label="Campaign name" placeholder="Campaign name" className="field" />
             <input name="description" maxLength={200} aria-label="Campaign description" placeholder="Short description" className="field" />
-            <Button type="submit" variant="secondary">
+            <p className="text-xs text-muted-foreground sm:col-span-2">
+              Only characters made for the game you pick can enter this campaign.
+            </p>
+            <Button type="submit" variant="secondary" className="sm:col-span-2 sm:justify-self-start">
               Create
             </Button>
           </form>
@@ -94,6 +111,7 @@ function CampaignsPage() {
               <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                 <div className="min-w-0">
                   <h2 className="truncate text-lg">{c.name}</h2>
+                  <p className="text-xs uppercase tracking-wider text-gold">{gameOf(c.system_id, systems).label}</p>
                   {c.description ? <p className="text-sm text-muted-foreground">{c.description}</p> : null}
                 </div>
                 <span className={`shrink-0 rounded-sm px-2 py-0.5 text-xs ${isDm ? "bg-gold text-background" : "bg-secondary text-secondary-foreground"}`}>

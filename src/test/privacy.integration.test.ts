@@ -32,7 +32,7 @@ suite("Live campaign privacy", () => {
     expect(system.error).toBeNull();
     if (!system.data) throw new Error("Test rule set was not created");
     systemId = system.data.id;
-    const campaign = await owner.client.from("campaigns").insert({ dm_id: owner.id, name: "Privacy test campaign" }).select("id, invite_code").single();
+    const campaign = await owner.client.from("campaigns").insert({ dm_id: owner.id, name: "Privacy test campaign", system_id: systemId }).select("id, invite_code").single();
     expect(campaign.error).toBeNull();
     if (!campaign.data) throw new Error("Test campaign was not created");
     campaignId = campaign.data.id;
@@ -91,5 +91,14 @@ suite("Live campaign privacy", () => {
     characterId = character.data.id;
     const attached = await player.client.from("characters").update({ campaign_id: campaignId }).eq("id", characterId);
     expect(attached.error).toBeNull();
+  });
+
+  it("refuses a character made for another game", async () => {
+    const murim = await player.client.from("characters").insert({ owner_id: player.id, name: "Wrong game test character" }).select("id").single();
+    expect(murim.error).toBeNull();
+    if (!murim.data) throw new Error("Murim character was not created");
+    const attached = await player.client.from("characters").update({ campaign_id: campaignId }).eq("id", murim.data.id).select("id");
+    expect(attached.error?.message).toContain("different game");
+    expect((await player.client.from("characters").delete().eq("id", murim.data.id)).error).toBeNull();
   });
 });

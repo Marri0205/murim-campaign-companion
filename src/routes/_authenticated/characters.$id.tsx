@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
+import { fitsCampaign } from "@/lib/games";
 import { useGameTheme } from "@/hooks/use-game-theme";
 import { useSystems } from "@/hooks/use-systems";
 import { useCharacterRealtime } from "@/hooks/use-realtime";
@@ -58,6 +59,8 @@ function CharacterPage() {
   const isOwner = character.owner_id === user.id;
   const campaign = campaigns.data?.find((c) => c.id === character.campaign_id);
   const isDm = campaign?.dm_id === user.id;
+  /** Only campaigns of this character's own game. */
+  const joinable = (campaigns.data ?? []).filter((c) => fitsCampaign(character, c));
   const canEdit = isOwner || isDm;
   const canEditCore = isDm || (isOwner && !character.campaign_id);
 
@@ -96,16 +99,16 @@ function CharacterPage() {
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                Enter a campaign you have joined. From then on its Dungeon Master sets this character's statistics,
+                Enter a campaign of this character's game that you have joined. From then on its Dungeon Master sets this character's statistics,
                 realm, mastery and currency.
               </p>
               <div className="flex flex-wrap gap-2">
-                {(campaigns.data ?? []).map((c) => (
+                {joinable.map((c) => (
                   <Button key={c.id} variant="outline" onClick={() => void save({ campaign_id: c.id })}>
                     Enter {c.name}
                   </Button>
                 ))}
-                {campaigns.data?.length === 0 ? (
+                {joinable.length === 0 ? (
                   <Button asChild variant="outline">
                     <Link to="/campaigns">Find a campaign</Link>
                   </Button>

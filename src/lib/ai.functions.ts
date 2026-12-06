@@ -115,7 +115,7 @@ export const generateWorld = createServerFn({ method: "POST" })
   .handler(async ({ data, context }): Promise<Result> => {
     const campaign = await context.supabase
       .from("campaigns")
-      .select("name, description, dm_id")
+      .select("name, description, dm_id, system_id")
       .eq("id", data.campaignId)
       .maybeSingle();
     if (!campaign.data || campaign.data.dm_id !== context.userId) {
@@ -142,11 +142,18 @@ export const generateWorld = createServerFn({ method: "POST" })
       extra = `Name: ${npc.data.name}. Role: ${npc.data.role}. Personality: ${npc.data.personality}. Secret: ${npc.data.secret}.`;
     }
 
+    const system = campaign.data.system_id
+      ? await context.supabase.from("game_systems").select("name, description").eq("id", campaign.data.system_id).maybeSingle()
+      : null;
+    const setting = system?.data
+      ? `the tabletop RPG "${system.data.name}" (${system.data.description.slice(0, 300)}); stay inside that setting and never bring in other settings`
+      : "a dark wuxia / murim tabletop RPG";
+
     const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     try {
       const stream = await streamResponse({
         model: "openai/gpt-6.1-sol",
-        instructions: `You are a game master's assistant for a dark wuxia / murim tabletop RPG, unless the request names another setting. ${rulesFor(data.kind, cols, rows, extra)}`,
+        instructions: `You are a game master's assistant for ${setting}. ${rulesFor(data.kind, cols, rows, extra)}`,
         input: [
           {
             role: "user",
@@ -199,7 +206,7 @@ export const generateOpening = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => openingInput.parse(d))
   .handler(async ({ data, context }): Promise<Opening> => {
-    const campaign = await context.supabase.from("campaigns").select("name, description, dm_id").eq("id", data.campaignId).maybeSingle();
+    const campaign = await context.supabase.from("campaigns").select("name, description, dm_id, system_id").eq("id", data.campaignId).maybeSingle();
     if (!campaign.data || campaign.data.dm_id !== context.userId) {
       return { ok: false, error: "Only this campaign's Dungeon Master can use the AI helper." };
     }
@@ -218,7 +225,7 @@ export const generateOpening = createServerFn({ method: "POST" })
     const grid = Array.from({ length: drawn.rows }, (_, r) => drawn.tiles.slice(r * drawn.cols, (r + 1) * drawn.cols)).join("\n");
     const brief = [
       `Campaign: ${campaign.data.name}. ${campaign.data.description}`,
-      `Game: ${gameOf(characters[0]?.system_id ?? null)}`,
+      `Game: ${gameOf(campaign.data.system_id)}`,
       `Map: ${drawn.name}. ${drawn.description}`,
       `Named places (x, y): ${places.length > 0 ? places.map((l) => `${l.name} (${l.x}, ${l.y})`).join("; ") : "none"}`,
       `Map grid, one row per line (${LEGEND}):\n${grid}`,

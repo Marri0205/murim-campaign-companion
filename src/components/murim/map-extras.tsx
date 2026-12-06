@@ -1,5 +1,4 @@
-import { BASE_COLS, BASE_MAPS, BASE_ROWS, baseMapsFor, buildBaseMap, toLandmarks } from "@/lib/base-maps";
-import { GAMES } from "@/lib/games";
+import { BASE_COLS, BASE_ROWS, baseMapsFor, buildBaseMap, toLandmarks } from "@/lib/base-maps";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -39,20 +38,24 @@ export function MapLibrary({
   current,
   secrets,
   tokens,
+  theme,
 }: {
   campaignId: string;
   current: CampaignMap | null | undefined;
   secrets: MapSecret[];
   tokens: MapToken[];
+  /** The campaign's game; only its worlds are offered. */
+  theme: string;
 }) {
   const queryClient = useQueryClient();
   const saved = useQuery(savedMapsQuery(campaignId));
   const [busy, setBusy] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["campaign", campaignId] });
-  const [worldKey, setWorldKey] = useState<string>(BASE_MAPS[0]?.key ?? "");
+  const [worldKey, setWorldKey] = useState<string>(baseMapsFor(theme)[0]?.key ?? "");
   /** Famous places the Dungeon Master switched off for the chosen world. */
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
-  const world = BASE_MAPS.find((m) => m.key === worldKey);
+  const worlds = baseMapsFor(theme);
+  const world = worlds.find((m) => m.key === worldKey) ?? worlds[0];
 
   const save = async () => {
     if (!current?.tiles) {
@@ -120,21 +123,19 @@ export function MapLibrary({
 
   return (
     <div className="space-y-2 border-t border-border pt-3">
+      {world ? (
+        <>
       <p className="text-xs uppercase tracking-wider text-muted-foreground">Ready-made worlds</p>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-        <select aria-label="Ready-made world" className="field" value={worldKey} onChange={(e) => {
+        <select aria-label="Ready-made world" className="field" value={world?.key ?? ""} onChange={(e) => {
             setWorldKey(e.target.value);
             setSkipped(new Set());
           }}
         >
-          {GAMES.map((g) => (
-            <optgroup key={g.theme} label={g.label}>
-              {baseMapsFor(g.theme).map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.kind === "world" ? `${m.name} (world map)` : `${m.name} (close-up)`}
-                </option>
-              ))}
-            </optgroup>
+          {baseMapsFor(theme).map((m) => (
+            <option key={m.key} value={m.key}>
+              {m.kind === "world" ? `${m.name} (world map)` : `${m.name} (close-up)`}
+            </option>
           ))}
         </select>
         <Button variant="secondary" disabled={busy} onClick={() => void loadWorld()}>
@@ -144,6 +145,10 @@ export function MapLibrary({
       <p className="text-xs text-muted-foreground">
         {world?.description} You can repaint it, name more places yourself and save your own copy below.
       </p>
+        </>
+      ) : (
+        <p className="text-xs text-muted-foreground">This is your own game, so it has no ready-made world: draw the map, generate one with the AI, or load one you saved.</p>
+      )}
       {world && world.places.length > 0 ? (
         <fieldset>
           <legend className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Famous places to include</legend>

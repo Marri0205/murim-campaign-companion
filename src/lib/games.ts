@@ -7,3 +7,34 @@ export const GAMES = [
   { theme: "transformers", label: "Transformers", glyph: "⬢", tagline: "Robots in disguise fighting for Energon." },
   { theme: "dnd5e", label: "D&D 5e", glyph: "⚔", tagline: "Classic fifth-edition fantasy with the six abilities." },
 ] as const;
+
+type GameRow = { id: string; name: string; theme: string; is_builtin: boolean; is_public: boolean; owner_id: string };
+export type GameChoice = { value: string; label: string; theme: string };
+
+/** A campaign or character with no system is Murim; this is its picker value. */
+export const MURIM_VALUE = "";
+
+/** A character belongs only in campaigns of the game it was made for (the database enforces the same). */
+export function fitsCampaign(character: { system_id: string | null }, campaign: { system_id: string | null }) {
+  return (character.system_id ?? null) === (campaign.system_id ?? null);
+}
+
+/** Name and look of the game a campaign or character uses. */
+export function gameOf(systemId: string | null, systems: readonly GameRow[] | undefined): GameChoice {
+  if (!systemId) return { value: MURIM_VALUE, label: GAMES[0].label, theme: GAMES[0].theme };
+  const s = systems?.find((x) => x.id === systemId);
+  return { value: systemId, label: s?.name ?? "Custom game", theme: s?.theme ?? "custom" };
+}
+
+/** Games a Dungeon Master may run a campaign in: the built-in ones, their own, and public ones. */
+export function campaignGameChoices(systems: readonly GameRow[] | undefined, userId: string): GameChoice[] {
+  const all = systems ?? [];
+  const builtin = GAMES.slice(1).flatMap((g) => {
+    const s = all.find((x) => x.is_builtin && x.theme === g.theme);
+    return s ? [{ value: s.id, label: g.label as string, theme: g.theme as string }] : [];
+  });
+  const custom = all
+    .filter((s) => !s.is_builtin && (s.owner_id === userId || s.is_public))
+    .map((s) => ({ value: s.id, label: s.owner_id === userId ? `${s.name} (your game)` : `${s.name} (public game)`, theme: "custom" }));
+  return [{ value: MURIM_VALUE, label: GAMES[0].label, theme: GAMES[0].theme }, ...builtin, ...custom];
+}

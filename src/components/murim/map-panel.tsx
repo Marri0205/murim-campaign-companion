@@ -46,12 +46,15 @@ export function MapPanel({
   characters,
   userId,
   isDm,
+  theme,
 }: {
   campaignId: string;
   characters: Character[];
   userId: string;
   /** The Dungeon Master paints terrain, places NPCs and hidden things, and may move any token. */
   isDm: boolean;
+  /** The campaign's game: decides which ready-made worlds are offered. */
+  theme: string;
 }) {
   const queryClient = useQueryClient();
   const map = useQuery(mapQuery(campaignId));
@@ -514,7 +517,7 @@ export function MapPanel({
           <p className="text-xs text-muted-foreground">
             The AI writes the first chapter from this map, its named places and the characters in the campaign, saves it as a draft under Story, and puts each character where their story begins.
           </p>
-          <MapLibrary campaignId={campaignId} current={map.data} secrets={secretList} tokens={list} />
+          <MapLibrary campaignId={campaignId} current={map.data} secrets={secretList} tokens={list} theme={theme} />
         </div>
       ) : null}
 

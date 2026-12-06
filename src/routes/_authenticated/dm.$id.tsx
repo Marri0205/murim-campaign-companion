@@ -13,6 +13,9 @@ import { NpcPanel } from "@/components/murim/npc-panel";
 import { ActivityPanel, StoryPanel } from "@/components/murim/story-panel";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useGameTheme } from "@/hooks/use-game-theme";
+import { useSystems } from "@/hooks/use-systems";
+import { campaignGameChoices, gameOf } from "@/lib/games";
 import { useCampaignRealtime, useDmPopups } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
@@ -129,6 +132,9 @@ function DmDashboard() {
   const members = useQuery(membersQuery(id));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useCampaignRealtime(id);
+  const systems = useSystems();
+  const game = gameOf(campaign.system_id, systems);
+  useGameTheme(game.theme);
   useDmPopups(id, campaign.dm_id === user.id ? user.id : "");
 
   if (campaign.dm_id !== user.id) {
@@ -148,6 +154,13 @@ function DmDashboard() {
   const party = characters.data ?? [];
   const selected = party.find((c) => c.id === selectedId) ?? party[0];
 
+  const changeGame = async (value: string) => {
+    const { error } = await supabase.from("campaigns").update({ system_id: value || null }).eq("id", id);
+    if (error) toast.error(error.message);
+    await queryClient.invalidateQueries({ queryKey: ["campaign", id] });
+    await queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+  };
+
   const removeMember = async (userId: string) => {
     const { error } = await supabase.rpc("remove_campaign_member", { _campaign_id: id, _user_id: userId });
     if (error) toast.error(error.message);
@@ -164,6 +177,20 @@ function DmDashboard() {
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-[0.25em] text-gold">Dungeon Master dashboard</p>
           <h1 className="truncate text-2xl text-gilded sm:text-3xl">{campaign.name}</h1>
+          {party.length === 0 ? (
+            <label className="mt-2 grid max-w-xs gap-1 text-xs text-muted-foreground">
+              Game (can be changed until the first character enters)
+              <select aria-label="Campaign game" className="field text-sm text-foreground" value={game.value} onChange={(e) => void changeGame(e.target.value)}>
+                {campaignGameChoices(systems, user.id).map((g) => (
+                  <option key={g.value} value={g.value}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="mt-1 text-xs uppercase tracking-wider text-gold">{game.label} campaign</p>
+          )}
         </div>
         <p className="text-sm text-muted-foreground">
           Invite code{" "}
@@ -195,7 +222,7 @@ function DmDashboard() {
           {selected ? <CharacterSheet key={selected.id} character={selected} userId={user.id} canEdit canEditCore /> : null}
         </TabsContent>
         <TabsContent value="map">
-          <MapPanel campaignId={id} characters={party} userId={user.id} isDm />
+          <MapPanel campaignId={id} characters={party} userId={user.id} isDm theme={game.theme} />
         </TabsContent>
         <TabsContent value="npcs">
           <NpcPanel campaignId={id} characters={party} />

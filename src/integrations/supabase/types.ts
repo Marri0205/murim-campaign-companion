@@ -163,6 +163,7 @@ export type Database = {
           id: string
           invite_code: string
           name: string
+          system_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -175,6 +176,7 @@ export type Database = {
           id?: string
           invite_code?: string
           name: string
+          system_id?: string | null
         }
         Update: {
           combat_active?: boolean
@@ -186,6 +188,7 @@ export type Database = {
           id?: string
           invite_code?: string
           name?: string
+          system_id?: string | null
         }
         Relationships: [
           {
@@ -193,6 +196,13 @@ export type Database = {
             columns: ["dm_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaigns_system_id_fkey"
+            columns: ["system_id"]
+            isOneToOne: false
+            referencedRelation: "game_systems"
             referencedColumns: ["id"]
           },
         ]

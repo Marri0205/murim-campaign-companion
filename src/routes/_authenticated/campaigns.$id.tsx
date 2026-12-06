@@ -8,10 +8,13 @@ import { RollFeed } from "@/components/murim/dice-roller";
 import { MapPanel } from "@/components/murim/map-panel";
 import { StoryPanel } from "@/components/murim/story-panel";
 import { Button } from "@/components/ui/button";
+import { useGameTheme } from "@/hooks/use-game-theme";
 import { useCampaignRealtime } from "@/hooks/use-realtime";
+import { useSystems } from "@/hooks/use-systems";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { campaignCharactersQuery, campaignQuery, myCharactersQuery, rollsQuery, updateCharacter } from "@/lib/data";
+import { fitsCampaign, gameOf } from "@/lib/games";
 
 export const Route = createFileRoute("/_authenticated/campaigns/$id")({
   head: () => ({
@@ -41,11 +44,13 @@ function CampaignRoom() {
   const mine = useQuery(myCharactersQuery(user.id));
   const rolls = useQuery(rollsQuery({ campaignId: id }));
   useCampaignRealtime(id);
+  const game = gameOf(campaign.system_id, useSystems());
+  useGameTheme(game.theme);
 
   const isDm = campaign.dm_id === user.id;
   const party = characters.data ?? [];
   const myHere = party.filter((c) => c.owner_id === user.id);
-  const myFree = (mine.data ?? []).filter((c) => !c.campaign_id);
+  const myFree = (mine.data ?? []).filter((c) => !c.campaign_id && fitsCampaign(c, campaign));
 
   const enter = async (characterId: string) => {
     try {
@@ -75,6 +80,7 @@ function CampaignRoom() {
       <header className="panel grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
         <div className="min-w-0">
           <h1 className="truncate text-2xl text-gilded sm:text-3xl">{campaign.name}</h1>
+          <p className="text-xs uppercase tracking-wider text-gold">{game.label} campaign</p>
           {campaign.description ? <p className="text-sm text-muted-foreground">{campaign.description}</p> : null}
           <p className="mt-1 text-xs text-muted-foreground">
             Invite code <span className="font-display tracking-widest text-gold">{campaign.invite_code}</span>
@@ -123,7 +129,7 @@ function CampaignRoom() {
           {myHere.length === 0 && myFree.length === 0 && !isDm ? (
             <div className="mt-4">
               <EmptyNote>
-                You have no free character to bring.{" "}
+                This is a {game.label} campaign, and you have no free {game.label} character to bring. Characters made for other games cannot enter.{" "}
                 <Link to="/characters" className="text-gold underline">
                   Forge one
                 </Link>
@@ -134,7 +140,7 @@ function CampaignRoom() {
         </Panel>
         <CombatPanel campaign={campaign} characters={party} isDm={false} />
         <StoryPanel campaignId={id} isDm={false} />
-        <MapPanel campaignId={id} characters={party} userId={user.id} isDm={false} />
+        <MapPanel campaignId={id} characters={party} userId={user.id} isDm={false} theme={game.theme} />
         <MissionsPanel campaignId={id} isDm={false} />
         <AtlasPanel campaignId={id} isDm={false} />
         <Panel title="Roll log" hanzi="骰" className="lg:col-span-2">

@@ -54,4 +54,4 @@ use the editor.
 - Named places on a map are the `landmarks` JSON on `campaign_maps` (copied to `saved_maps`), read through `toLandmarks()`: the live map stays one row.
 - Phones use the bottom tab bar in `_authenticated/route.tsx`; a new main section is added to its `NAV` (max four fit). Messages sits in the header instead, with the unread badge.
 - The site owner is the `owner` value of `app_role` in `user_roles`, separate from `admin`: owner-only actions check it server-side.
-- Solo-pass grants, messaging, friends and online-status rules are in `src/lib/AGENTS.md`: keeps this file short.
+- Solo-pass grants, messaging, friends, online-status and one-game-per-campaign rules are in `src/lib/AGENTS.md`: keeps this file short.

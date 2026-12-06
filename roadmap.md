@@ -40,3 +40,4 @@
 - [x] Messages: write to friends, creators and (admins only) the owner
 - [x] Friends, online status friends can see, privacy setting and ghost mode
 - [ ] Complete a real test payment for the solo pass in the preview (test card) — only the owner can type into the payment form
+- [x] Each campaign belongs to one game picked when it is made; only that game's characters and worlds can be used in it
