@@ -20,8 +20,12 @@ import {
   REALMS,
   SHADOW_RANKS,
   STAGES,
+  SKILLS,
   abilityMod,
+  abilityStat,
   affinityLabel,
+  checkSpec,
+  passiveScore,
   applyDelta,
   DEFAULT_BODY_WEIGHT,
   MAX_BODY_WEIGHT,
@@ -184,6 +188,93 @@ function PirateTraitsEditor({ c, save, canEditCore }: Pick<TabProps, "c" | "save
         Both are gained during play. A granted fruit's moves appear under Techniques at once, and every move spends Stamina.
       </p>
     </div>
+  );
+}
+
+/** Ability scores, saving throws and skills laid out as on a fifth-edition sheet. */
+function AbilitiesPanel({ c, save, canEditCore, rules }: TabProps) {
+  const load = encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight);
+  const bonus = (score: number, statKey: string) => checkSpec({ score, statKey, proficiency: 0, mode: "normal", load }).modifier;
+  const skills = SKILLS.flatMap((k) => {
+    const stat = abilityStat(rules.stats, k.ability);
+    return stat ? [{ ...k, short: stat.short, modifier: bonus(stat.value, k.ability) }] : [];
+  });
+  const perception = skills.find((k) => k.key === "perception");
+  const row = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 py-1 text-sm";
+  return (
+    <Panel title="Abilities" hanzi="體">
+      <div className="grid grid-cols-3 gap-x-3 gap-y-6 pb-3 sm:grid-cols-6 lg:grid-cols-3 xl:grid-cols-6">
+        {rules.stats.map((a) => (
+          <div key={a.key} className="relative rounded-lg border border-gold/40 bg-background/50 px-2 pt-2 pb-5 text-center">
+            <p className="truncate text-[0.65rem] font-semibold uppercase tracking-widest text-muted-foreground" title={a.label}>
+              {a.label}
+            </p>
+            <p className="font-display text-3xl leading-tight text-gold" aria-label={`${a.label} modifier`}>
+              {formatMod(abilityMod(a.value))}
+            </p>
+            <div className="absolute inset-x-0 -bottom-4 flex justify-center">
+              {canEditCore ? (
+                <NumField
+                  label={a.label}
+                  value={a.value}
+                  min={1}
+                  max={rules.system ? 9999 : 30}
+                  onCommit={(v) => void save(rules.system ? { custom_stats: { ...c.custom_stats, [a.key]: v } } : { [a.key]: v })}
+                  className="h-8 w-16 rounded-full border-gold/40 bg-card px-1 text-center"
+                />
+              ) : (
+                <p className="min-w-12 rounded-full border border-gold/40 bg-card px-3 py-1 text-sm tabular-nums" aria-label={`${a.label} score`}>
+                  {a.value}
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="rounded-md border border-border bg-background/50 p-2 text-center">
+          <p className="truncate text-xs tracking-widest text-muted-foreground">Proficiency bonus</p>
+          <p className="font-display text-xl text-gold">{formatMod(rules.power.proficiency)}</p>
+        </div>
+        {perception ? (
+          <div className="rounded-md border border-border bg-background/50 p-2 text-center">
+            <p className="truncate text-xs tracking-widest text-muted-foreground">Passive Perception</p>
+            <p className="font-display text-xl text-gold">{passiveScore(perception.modifier)}</p>
+          </div>
+        ) : null}
+      </div>
+
+      <h3 className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">Saving throws</h3>
+      <ul className="mt-1 grid gap-x-4 sm:grid-cols-2" aria-label="Saving throws">
+        {rules.stats.map((a) => (
+          <li key={a.key} className={row}>
+            <span className="min-w-0 truncate">{a.label}</span>
+            <span className="tabular-nums text-gold">{formatMod(bonus(a.value, a.key))}</span>
+          </li>
+        ))}
+      </ul>
+
+      {skills.length > 0 ? (
+        <>
+          <h3 className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">Skills</h3>
+          <ul className="mt-1 grid gap-x-4 sm:grid-cols-2" aria-label="Skills">
+            {skills.map((k) => (
+              <li key={k.key} className={row}>
+                <span className="min-w-0 truncate">
+                  {k.label} <span className="text-xs text-muted-foreground">({k.short})</span>
+                </span>
+                <span className="tabular-nums text-gold">{formatMod(k.modifier)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <p className="mt-3 text-xs text-muted-foreground">
+        Each modifier is (score − 10) ÷ 2, rounded down. Add the proficiency bonus to saves and skills your character is trained in; tick
+        Proficient on the Dice tab to roll with it.{load.level !== "light" || load.shift.strength !== 0 || load.shift.dexterity !== 0 ? " Weight is already counted in." : ""}
+      </p>
+    </Panel>
   );
 }
 
@@ -372,32 +463,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
 
       <CombatPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
 
-      <Panel title="Attributes" hanzi="體">
-        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6 lg:grid-cols-3 xl:grid-cols-6">
-          {rules.stats.map((a) => (
-            <div key={a.key} className="rounded-md border border-border bg-background/50 p-2 text-center">
-              <p className="truncate text-xs tracking-widest text-muted-foreground" title={a.label}>
-                {rules.system && rules.system.theme !== "onepiece" ? a.label : a.short}
-              </p>
-              <p className="font-display text-2xl text-gold">{formatMod(abilityMod(a.value))}</p>
-              {canEditCore ? (
-                <NumField
-                  label={a.label}
-                  value={a.value}
-                  min={1}
-                  max={rules.system ? 9999 : 30}
-                  onCommit={(v) =>
-                    void save(rules.system ? { custom_stats: { ...c.custom_stats, [a.key]: v } } : { [a.key]: v })
-                  }
-                  className="mt-1 h-8 px-1 text-center"
-                />
-              ) : (
-                <p className="text-sm tabular-nums">{a.value}</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </Panel>
+      <AbilitiesPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
 
       <Panel title="Identity" hanzi="名">
         <div className="space-y-3">

@@ -9,6 +9,7 @@ import { rollSkillCheck } from "@/lib/checks.functions";
 import { logRoll, rollsQuery, type DiceRoll } from "@/lib/data";
 import {
   SKILLS,
+  abilityStat,
   checkSpec,
   encumbrance,
   formatMod,
@@ -225,12 +226,17 @@ export function DiceRoller({
         {characterId ? (
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Skill checks (d20)</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Skill checks">
-              {SKILLS.map((k) => (
-                <Button key={k.key} variant="outline" disabled={searching} onClick={() => void runSkill(k.key)}>
-                  {k.label}
-                </Button>
-              ))}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Skill checks">
+              {SKILLS.map((k) => {
+                const stat = abilityStat(checks ?? [], k.ability);
+                const spec = checkSpec({ score: stat?.value ?? 10, statKey: stat ? k.ability : "", proficiency: proficient ? proficiency : 0, mode, load });
+                return (
+                  <Button key={k.key} variant="outline" className="justify-between gap-1 px-2" disabled={searching} onClick={() => void runSkill(k.key)}>
+                    <span className="min-w-0 truncate">{k.label}</span>
+                    <span className="shrink-0 tabular-nums text-gold">{formatMod(spec.modifier)}</span>
+                  </Button>
+                );
+              })}
             </div>
             <p className="text-xs text-muted-foreground">
               {campaignId

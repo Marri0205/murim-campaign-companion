@@ -206,20 +206,41 @@ export function affinityLabel(value: number) {
 // ----- Skill checks -----
 
 export const SKILLS = [
-  { key: "perception", label: "Perception", ability: "wisdom" },
-  { key: "investigation", label: "Investigation", ability: "intelligence" },
-  { key: "insight", label: "Insight", ability: "wisdom" },
-  { key: "survival", label: "Survival", ability: "wisdom" },
+  { key: "acrobatics", label: "Acrobatics", ability: "dexterity" },
+  { key: "animal_handling", label: "Animal Handling", ability: "wisdom" },
   { key: "arcana", label: "Arcana", ability: "intelligence" },
-  { key: "history", label: "History", ability: "intelligence" },
-  { key: "stealth", label: "Stealth", ability: "dexterity" },
   { key: "athletics", label: "Athletics", ability: "strength" },
+  { key: "deception", label: "Deception", ability: "charisma" },
+  { key: "history", label: "History", ability: "intelligence" },
+  { key: "insight", label: "Insight", ability: "wisdom" },
+  { key: "intimidation", label: "Intimidation", ability: "charisma" },
+  { key: "investigation", label: "Investigation", ability: "intelligence" },
+  { key: "medicine", label: "Medicine", ability: "wisdom" },
+  { key: "nature", label: "Nature", ability: "intelligence" },
+  { key: "perception", label: "Perception", ability: "wisdom" },
+  { key: "performance", label: "Performance", ability: "charisma" },
+  { key: "persuasion", label: "Persuasion", ability: "charisma" },
+  { key: "religion", label: "Religion", ability: "intelligence" },
+  { key: "sleight_of_hand", label: "Sleight of Hand", ability: "dexterity" },
+  { key: "stealth", label: "Stealth", ability: "dexterity" },
+  { key: "survival", label: "Survival", ability: "wisdom" },
 ] as const satisfies readonly { key: string; label: string; ability: AttributeKey }[];
 export type SkillKey = (typeof SKILLS)[number]["key"];
 export const SKILL_KEYS = SKILLS.map((s) => s.key) as [SkillKey, ...SkillKey[]];
 
 export function skillInfo(key: string) {
-  return SKILLS.find((s) => s.key === key) ?? SKILLS[0];
+  return SKILLS.find((s) => s.key === key) ?? PERCEPTION;
+}
+const PERCEPTION = { key: "perception", label: "Perception", ability: "wisdom" } as const;
+
+/** The stat a save or skill rolls with: found by key in Murim, by name in games that list their own stats. */
+export function abilityStat<T extends { key?: string; label: string; value: number }>(stats: readonly T[], ability: AttributeKey): T | undefined {
+  return stats.find((s) => s.key === ability) ?? stats.find((s) => s.label.trim().toLowerCase() === ability);
+}
+
+/** A passive score, as in 5e: 10 plus the check's modifier. */
+export function passiveScore(modifier: number) {
+  return 10 + modifier;
 }
 
 // ----- Carry weight -----

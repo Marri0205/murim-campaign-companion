@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   SKILL_KEYS,
+  abilityStat,
   carriedWeight,
   checkSpec,
   encumbrance,
@@ -40,15 +41,21 @@ export const rollSkillCheck = createServerFn({ method: "POST" })
 
     const skill = skillInfo(data.skill);
     const custom = c.system_id !== null;
-    const system = c.system_id ? await context.supabase.from("game_systems").select("theme, is_builtin, tiers").eq("id", c.system_id).maybeSingle() : null;
+    const system = c.system_id ? await context.supabase.from("game_systems").select("theme, is_builtin, tiers, stats").eq("id", c.system_id).maybeSingle() : null;
     const theme = system?.data ? (system.data.is_builtin ? system.data.theme : "custom") : "murim";
     const tiers = Array.isArray(system?.data?.tiers) ? (system.data.tiers as string[]) : [];
     const inventory = Array.isArray(c.inventory) ? (c.inventory as unknown as Item[]) : [];
+    // A game with its own stat list rolls a skill with the stat of the same name; without one it is a plain d20.
+    const sheet = c.custom_stats && typeof c.custom_stats === "object" && !Array.isArray(c.custom_stats) ? c.custom_stats : {};
+    const listed = Array.isArray(system?.data?.stats) ? (system.data.stats as unknown as { key: string; label: string }[]) : [];
+    const own = abilityStat(
+      listed.map((s) => ({ key: String(s.key), label: String(s.label), value: Number(sheet[String(s.key)] ?? 10) || 10 })),
+      skill.ability,
+    );
     const result = rollDice(
       checkSpec({
-        // Custom rule sets have their own stats, so the check is a plain d20 plus proficiency.
-        score: custom ? 10 : c[skill.ability],
-        statKey: custom ? "" : skill.ability,
+        score: custom ? (own?.value ?? 10) : c[skill.ability],
+        statKey: custom ? (own ? skill.ability : "") : skill.ability,
         proficiency: data.proficient ? standing(theme, c, tiers).proficiency : 0,
         mode: data.mode,
         load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight), findRace(theme, c.race)?.weight),

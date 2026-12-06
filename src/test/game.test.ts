@@ -185,3 +185,20 @@ describe("Body weight and carried weight change Strength and Dexterity", () => {
     expect(checkSpec({ score: 10, statKey: "wisdom", proficiency: 0, mode: "normal", load }).modifier).toBe(-2);
   });
 });
+
+import { SKILLS, abilityMod as mod5e, abilityStat, passiveScore } from "@/lib/game";
+
+describe("fifth-edition modifiers", () => {
+  it("turns a score into (score - 10) / 2, rounded down", () => {
+    expect([1, 8, 9, 10, 11, 15, 20, 30].map(mod5e)).toEqual([-5, -1, -1, 0, 0, 2, 5, 10]);
+  });
+  it("lists the eighteen 5e skills and finds each one's stat by key or by name", () => {
+    expect(SKILLS).toHaveLength(18);
+    expect(abilityStat([{ key: "wisdom", label: "Wisdom", value: 14 }], "wisdom")?.value).toBe(14);
+    expect(abilityStat([{ key: "s5", label: " Wisdom ", value: 16 }], "wisdom")?.value).toBe(16);
+    expect(abilityStat([{ key: "power", label: "Power", value: 16 }], "wisdom")).toBeUndefined();
+  });
+  it("makes a passive score 10 plus the modifier", () => {
+    expect(passiveScore(mod5e(14))).toBe(12);
+  });
+});
