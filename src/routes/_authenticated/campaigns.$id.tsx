@@ -6,6 +6,7 @@ import { EmptyNote, Panel, RouteError, RouteNotFound } from "@/components/murim/
 import { AtlasPanel, CombatPanel, MissionsPanel, PartyList } from "@/components/murim/campaign-panels";
 import { RollFeed } from "@/components/murim/dice-roller";
 import { MapPanel } from "@/components/murim/map-panel";
+import { StoryPanel } from "@/components/murim/story-panel";
 import { Button } from "@/components/ui/button";
 import { useCampaignRealtime } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
@@ -132,6 +133,7 @@ function CampaignRoom() {
           ) : null}
         </Panel>
         <CombatPanel campaign={campaign} characters={party} isDm={false} />
+        <StoryPanel campaignId={id} isDm={false} />
         <MapPanel campaignId={id} characters={party} userId={user.id} isDm={false} />
         <MissionsPanel campaignId={id} isDm={false} />
         <AtlasPanel campaignId={id} isDm={false} />

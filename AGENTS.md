@@ -42,3 +42,8 @@ use the editor.
 - Custom rule sets change labels and stats through `rulesFor()` in `src/hooks/use-systems.ts`; screens read a character through it instead of Murim constants.
 - Map terrain is one string of tile characters defined in `src/lib/world.ts`; NPC details (`npcs`) are Dungeon-Master-only while `map_tokens` are visible to the party.
 - Profile and rule-set reads are scoped to owners and campaign relationships in RLS; `characters_guard_system_access` checks new rule-set assignments to prevent gaining private-rule access by attaching a guessed ID.
+- Skill checks are rolled on the server by `rollSkillCheck` (`src/lib/checks.functions.ts`); it alone writes `secret_discoveries`, so players cannot reveal `map_secrets` (Dungeon-Master-only) by faking a roll.
+- Carry weight and its roll penalties are `encumbrance()`/`checkSpec()` in `src/lib/game.ts`; every d20 check, browser or server, builds its roll through `checkSpec` so load applies everywhere.
+- The live map is the single `campaign_maps` row; `saved_maps` holds Dungeon Master copies (terrain plus a JSON snapshot of hidden things) that are copied back on load, so realtime stays on one row.
+- Mount and summon tokens point at their character through `map_tokens.owner_character_id` (`character_id` stays unique for the character's own token); player move rights are RLS policies on that column.
+- `campaign_activity` is written only by the `characters_log_additions` trigger; a new JSON list on `characters` must be added there to show in the Dungeon Master's log.

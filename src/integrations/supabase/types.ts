@@ -33,6 +33,49 @@ export type Database = {
         }
         Relationships: []
       }
+      campaign_activity: {
+        Row: {
+          campaign_id: string
+          character_id: string | null
+          character_name: string
+          created_at: string
+          id: string
+          summary: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          character_id?: string | null
+          character_name?: string
+          created_at?: string
+          id?: string
+          summary: string
+        }
+        Update: {
+          campaign_id?: string
+          character_id?: string | null
+          character_name?: string
+          created_at?: string
+          id?: string
+          summary?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_activity_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_activity_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       campaign_maps: {
         Row: {
           campaign_id: string
@@ -476,6 +519,54 @@ export type Database = {
           },
         ]
       }
+      map_secrets: {
+        Row: {
+          campaign_id: string
+          created_at: string
+          dc: number
+          detail: string
+          id: string
+          radius: number
+          skill: string
+          title: string
+          x: number
+          y: number
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          created_at?: string
+          dc?: number
+          detail?: string
+          id?: string
+          radius?: number
+          skill?: string
+          title: string
+          x?: number
+          y?: number
+        }
+        Update: {
+          campaign_id?: string
+          created_at?: string
+          dc?: number
+          detail?: string
+          id?: string
+          radius?: number
+          skill?: string
+          title?: string
+          x?: number
+          y?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "map_secrets_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       map_tokens: {
         Row: {
           campaign_id: string
@@ -485,6 +576,7 @@ export type Database = {
           kind: string
           name: string
           npc_id: string | null
+          owner_character_id: string | null
           x: number
           y: number
         }
@@ -497,6 +589,7 @@ export type Database = {
           kind?: string
           name: string
           npc_id?: string | null
+          owner_character_id?: string | null
           x?: number
           y?: number
         }
@@ -508,6 +601,7 @@ export type Database = {
           kind?: string
           name?: string
           npc_id?: string | null
+          owner_character_id?: string | null
           x?: number
           y?: number
         }
@@ -531,6 +625,13 @@ export type Database = {
             columns: ["npc_id"]
             isOneToOne: false
             referencedRelation: "npcs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "map_tokens_owner_character_id_fkey"
+            columns: ["owner_character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
             referencedColumns: ["id"]
           },
         ]
@@ -582,6 +683,7 @@ export type Database = {
           campaign_id: string
           created_at: string
           id: string
+          items: NonNullable<Json>
           name: string
           personality: string
           role: string
@@ -593,6 +695,7 @@ export type Database = {
           campaign_id: string
           created_at?: string
           id?: string
+          items?: NonNullable<Json>
           name: string
           personality?: string
           role?: string
@@ -603,6 +706,7 @@ export type Database = {
           campaign_id?: string
           created_at?: string
           id?: string
+          items?: NonNullable<Json>
           name?: string
           personality?: string
           role?: string
@@ -637,6 +741,149 @@ export type Database = {
           id?: string
         }
         Relationships: []
+      }
+      saved_maps: {
+        Row: {
+          campaign_id: string
+          cols: number
+          created_at: string
+          description: string
+          id: string
+          name: string
+          rows: number
+          secrets: NonNullable<Json>
+          tiles: string
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          cols?: number
+          created_at?: string
+          description?: string
+          id?: string
+          name?: string
+          rows?: number
+          secrets?: NonNullable<Json>
+          tiles?: string
+        }
+        Update: {
+          campaign_id?: string
+          cols?: number
+          created_at?: string
+          description?: string
+          id?: string
+          name?: string
+          rows?: number
+          secrets?: NonNullable<Json>
+          tiles?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saved_maps_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      secret_discoveries: {
+        Row: {
+          campaign_id: string
+          character_id: string
+          created_at: string
+          detail: string
+          id: string
+          secret_id: string
+          title: string
+          x: number
+          y: number
+        }
+        ComputedFields: never
+        Insert: {
+          campaign_id: string
+          character_id: string
+          created_at?: string
+          detail?: string
+          id?: string
+          secret_id: string
+          title: string
+          x?: number
+          y?: number
+        }
+        Update: {
+          campaign_id?: string
+          character_id?: string
+          created_at?: string
+          detail?: string
+          id?: string
+          secret_id?: string
+          title?: string
+          x?: number
+          y?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "secret_discoveries_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "secret_discoveries_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "secret_discoveries_secret_id_fkey"
+            columns: ["secret_id"]
+            isOneToOne: false
+            referencedRelation: "map_secrets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      story_entries: {
+        Row: {
+          body: string
+          campaign_id: string
+          created_at: string
+          id: string
+          published: boolean
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          campaign_id: string
+          created_at?: string
+          id?: string
+          published?: boolean
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          published?: boolean
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "story_entries_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {

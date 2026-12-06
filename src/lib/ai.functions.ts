@@ -2,14 +2,25 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { MAP_COLS, MAP_ROWS, type GeneratedWorld } from "@/lib/world";
+import { SKILLS } from "@/lib/game";
+import { TERRAIN, mapSize, type GeneratedWorld } from "@/lib/world";
 
 const input = z.object({
   campaignId: z.string().uuid(),
-  kind: z.enum(["map", "npcs"]),
+  kind: z.enum(["map", "npcs", "secrets", "loot"]),
   prompt: z.string().trim().max(600),
+  size: z.enum(["standard", "detailed"]).default("standard"),
+  /** For "loot": the NPC whose belongings to invent. */
+  npcId: z.string().uuid().optional(),
 });
 
+const itemSchema = z.object({
+  name: z.string(),
+  kind: z.string(),
+  qty: z.number(),
+  weight: z.number(),
+  description: z.string(),
+});
 const npcSchema = z.object({
   name: z.string(),
   role: z.string(),
@@ -18,54 +29,85 @@ const npcSchema = z.object({
   secret: z.string(),
   x: z.number(),
   y: z.number(),
+  items: z.array(itemSchema).max(12),
+});
+const secretSchema = z.object({
+  title: z.string(),
+  detail: z.string(),
+  skill: z.string(),
+  dc: z.number(),
+  x: z.number(),
+  y: z.number(),
 });
 const worldSchema = z.object({
   name: z.string(),
   description: z.string(),
   rows: z.array(z.string()),
   npcs: z.array(npcSchema).max(12),
+  secrets: z.array(secretSchema).max(12),
 });
 
-const JSON_SCHEMA = {
+const object = (properties: Record<string, unknown>) => ({
   type: "object",
   additionalProperties: false,
-  required: ["name", "description", "rows", "npcs"],
-  properties: {
-    name: { type: "string" },
-    description: { type: "string" },
-    rows: { type: "array", items: { type: "string" } },
-    npcs: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["name", "role", "personality", "thoughts", "secret", "x", "y"],
-        properties: {
-          name: { type: "string" },
-          role: { type: "string" },
-          personality: { type: "string" },
-          thoughts: { type: "string" },
-          secret: { type: "string" },
-          x: { type: "integer" },
-          y: { type: "integer" },
-        },
-      },
-    },
+  required: Object.keys(properties),
+  properties,
+});
+const str = { type: "string" };
+const int = { type: "integer" };
+const JSON_SCHEMA = object({
+  name: str,
+  description: str,
+  rows: { type: "array", items: str },
+  npcs: {
+    type: "array",
+    items: object({
+      name: str,
+      role: str,
+      personality: str,
+      thoughts: str,
+      secret: str,
+      x: int,
+      y: int,
+      items: { type: "array", items: object({ name: str, kind: str, qty: int, weight: { type: "number" }, description: str }) },
+    }),
   },
-};
+  secrets: { type: "array", items: object({ title: str, detail: str, skill: str, dc: int, x: int, y: int }) },
+});
 
-const MAP_RULES = `Design a tabletop RPG battle map as a grid of exactly ${MAP_ROWS} rows, each exactly ${MAP_COLS} characters.
-Use only these characters: "." open ground, "#" wall, "+" indoor floor, "D" door, "=" road or bridge, "~" water, "T" forest, "^" rock or cliff.
-Make it a believable, playable space: enclosed rooms have walls with at least one door, areas connect, and there is open space to move.
-Also invent 3 to 6 NPCs that belong in this place. Give each a position (x from 0 to ${MAP_COLS - 1}, y from 0 to ${MAP_ROWS - 1}) on a walkable tile.`;
+const LEGEND = TERRAIN.map((t) => `"${t.char}" ${t.label.toLowerCase()}`).join(", ");
+const SKILL_LIST = SKILLS.map((s) => s.key).join(", ");
 
-const NPC_RULES = `Invent 4 NPCs for this tabletop RPG campaign. Return "rows" as an empty array, "name" as a short group label and "description" as one sentence. Set x and y to 0.`;
+const ITEM_STYLE = `Every NPC carries 2 to 5 "items" that fit who they are and could be dropped or looted: "kind" is "item", "equipment" or "treasure"; "weight" is pounds for one unit (a dagger 1, a sword 3, armour 20 to 60, a coin pouch 0.5); "qty" is how many; "description" is one short sentence.`;
+const NPC_STYLE = `For every NPC: "role" is their place in the world, "personality" is two short sentences, "thoughts" is what they are privately thinking right now in the first person, and "secret" is something they hide from the players. ${ITEM_STYLE}`;
+const SECRET_STYLE = `"secrets" are hidden things a character might notice with a skill check: a concealed door, tracks, a trap, a hidden cache, a lie in a ledger, a lingering aura. For each: "title" is a few words, "detail" is what the character learns in one or two sentences, "skill" is one of ${SKILL_LIST}, "dc" is the difficulty from 8 (easy) to 22 (very hard), and x, y is the tile where it is.`;
 
-const NPC_STYLE = `For every NPC: "role" is their place in the world, "personality" is two short sentences, "thoughts" is what they are privately thinking right now in the first person, and "secret" is something they hide from the players.`;
+function rulesFor(kind: z.infer<typeof input>["kind"], cols: number, rows: number, extra: string) {
+  const bounds = `x from 0 to ${cols - 1}, y from 0 to ${rows - 1}`;
+  if (kind === "map") {
+    return `Design a tabletop RPG battle map as a grid of exactly ${rows} rows, each exactly ${cols} characters.
+Use only these characters: ${LEGEND}.
+Make it a believable, playable space with real detail: enclosed rooms have walls with at least one door, areas connect, furniture and features sit where they would be, and there is open space to move.
+Also invent 3 to 6 NPCs that belong in this place. Give each a position (${bounds}) on a walkable tile.
+Also invent 3 to 6 secrets hidden in this place (${bounds}). ${SECRET_STYLE} ${NPC_STYLE}`;
+  }
+  if (kind === "secrets") {
+    return `Here is an existing tabletop RPG map, one row per line (${LEGEND}):
+${extra}
+Invent 4 to 6 secrets hidden in this place, each on a tile that makes sense (${bounds}). ${SECRET_STYLE}
+Return "rows" and "npcs" as empty arrays, "name" as a short label and "description" as one sentence.`;
+  }
+  if (kind === "loot") {
+    return `Invent what this one NPC carries. ${extra}
+Return exactly one entry in "npcs" that repeats their name, role, personality, thoughts and secret, with x and y 0. ${ITEM_STYLE}
+Return "rows" and "secrets" as empty arrays, "name" as the NPC's name and "description" as one sentence.`;
+  }
+  return `Invent 4 NPCs for this tabletop RPG campaign. Return "rows" and "secrets" as empty arrays, "name" as a short group label and "description" as one sentence. Set x and y to 0. ${NPC_STYLE}`;
+}
 
 type Result = { ok: true; world: GeneratedWorld } | { ok: false; error: string };
 
-/** The Dungeon Master's AI helper: drafts a map with its NPCs, or a group of NPCs. */
+/** The Dungeon Master's AI helper: drafts a map with its NPCs and secrets, a group of NPCs, hidden things, or an NPC's belongings. */
 export const generateWorld = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => input.parse(d))
@@ -79,11 +121,31 @@ export const generateWorld = createServerFn({ method: "POST" })
       return { ok: false, error: "Only this campaign's Dungeon Master can use the AI helper." };
     }
 
+    const size = mapSize(data.size);
+    let cols: number = size.cols;
+    let rows: number = size.rows;
+    let extra = "";
+    if (data.kind === "secrets") {
+      const map = await context.supabase.from("campaign_maps").select("cols, rows, tiles").eq("campaign_id", data.campaignId).maybeSingle();
+      if (!map.data?.tiles) return { ok: false, error: "Draw or generate a map first, then ask for hidden things." };
+      const drawn = map.data;
+      cols = drawn.cols;
+      rows = drawn.rows;
+      extra = Array.from({ length: drawn.rows }, (_, r) => drawn.tiles.slice(r * drawn.cols, (r + 1) * drawn.cols)).join("\n");
+    }
+    if (data.kind === "loot") {
+      const npc = data.npcId
+        ? await context.supabase.from("npcs").select("name, role, personality, secret").eq("id", data.npcId).eq("campaign_id", data.campaignId).maybeSingle()
+        : null;
+      if (!npc?.data) return { ok: false, error: "That NPC could not be found." };
+      extra = `Name: ${npc.data.name}. Role: ${npc.data.role}. Personality: ${npc.data.personality}. Secret: ${npc.data.secret}.`;
+    }
+
     const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
     try {
       const stream = await streamResponse({
         model: "openai/gpt-6.1-sol",
-        instructions: `You are a game master's assistant for a dark wuxia / murim tabletop RPG, unless the request names another setting. ${data.kind === "map" ? MAP_RULES : NPC_RULES} ${NPC_STYLE}`,
+        instructions: `You are a game master's assistant for a dark wuxia / murim tabletop RPG, unless the request names another setting. ${rulesFor(data.kind, cols, rows, extra)}`,
         input: [
           {
             role: "user",

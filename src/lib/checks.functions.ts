@@ -1,0 +1,86 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import {
+  SKILL_KEYS,
+  carriedWeight,
+  checkSpec,
+  encumbrance,
+  proficiencyBonus,
+  rollDice,
+  skillInfo,
+  type Item,
+  type RollResult,
+} from "@/lib/game";
+import { secretsFound } from "@/lib/world";
+
+const input = z.object({
+  characterId: z.string().uuid(),
+  skill: z.enum(SKILL_KEYS),
+  mode: z.enum(["normal", "advantage", "disadvantage"]),
+  proficient: z.boolean(),
+});
+
+type Found = { title: string; detail: string };
+type Result = { ok: true; result: RollResult; label: string; found: Found[] } | { ok: false; error: string };
+
+/**
+ * A skill check rolled on the server, so a player cannot choose their own result.
+ * Whatever the roll uncovers on the map is revealed to that character only.
+ */
+export const rollSkillCheck = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => input.parse(d))
+  .handler(async ({ data, context }): Promise<Result> => {
+    const found = await context.supabase.from("characters").select("*").eq("id", data.characterId).maybeSingle();
+    const c = found.data;
+    if (!c || c.owner_id !== context.userId) return { ok: false, error: "You can only roll for your own character." };
+
+    const skill = skillInfo(data.skill);
+    const custom = c.system_id !== null;
+    const inventory = Array.isArray(c.inventory) ? (c.inventory as unknown as Item[]) : [];
+    const result = rollDice(
+      checkSpec({
+        // Custom rule sets have their own stats, so the check is a plain d20 plus proficiency.
+        score: custom ? 10 : c[skill.ability],
+        statKey: custom ? "" : skill.ability,
+        proficiency: data.proficient ? proficiencyBonus(c.realm) : 0,
+        mode: data.mode,
+        load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength),
+      }),
+    );
+    const label = `${skill.label} check`;
+
+    const logged = await context.supabase.from("dice_rolls").insert({
+      user_id: context.userId,
+      campaign_id: c.campaign_id,
+      roller: c.name,
+      label,
+      expression: result.expression,
+      total: result.total,
+      detail: result.detail,
+    });
+    if (logged.error) return { ok: false, error: "The roll could not be recorded." };
+    if (!c.campaign_id) return { ok: true, result, label, found: [] };
+
+    // The caller owns this character; hidden things are read with elevated access and only matches are revealed.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [secrets, token] = await Promise.all([
+      supabaseAdmin.from("map_secrets").select("*").eq("campaign_id", c.campaign_id).eq("skill", data.skill),
+      supabaseAdmin.from("map_tokens").select("x, y").eq("character_id", c.id).maybeSingle(),
+    ]);
+    const hits = secretsFound(secrets.data ?? [], { skill: data.skill, total: result.total, position: token.data ?? null });
+    if (hits.length === 0) return { ok: true, result, label, found: [] };
+
+    const campaignId = c.campaign_id;
+    const saved = await supabaseAdmin
+      .from("secret_discoveries")
+      .upsert(
+        hits.map((s) => ({ campaign_id: campaignId, secret_id: s.id, character_id: c.id, title: s.title, detail: s.detail, x: s.x, y: s.y })),
+        { onConflict: "secret_id,character_id", ignoreDuplicates: true },
+      )
+      .select("title, detail");
+    if (saved.error) console.error("Discoveries could not be saved", saved.error.message);
+    return { ok: true, result, label, found: saved.data ?? [] };
+  });

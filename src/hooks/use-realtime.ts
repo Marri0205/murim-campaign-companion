@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
-import type { Character } from "@/lib/data";
+import type { Activity, Character, DiceRoll } from "@/lib/data";
 
-const CAMPAIGN_TABLES = ["characters", "missions", "locations", "combatants", "dice_rolls", "campaign_members", "campaign_maps", "map_tokens", "npcs"];
+const CAMPAIGN_TABLES = ["characters", "missions", "locations", "combatants", "dice_rolls", "campaign_members", "campaign_maps", "map_tokens", "npcs", "map_secrets", "secret_discoveries", "campaign_activity", "story_entries"];
 
 /** Keeps every view of one campaign in step for all players and the Dungeon Master. */
 export function useCampaignRealtime(campaignId: string) {
@@ -66,4 +67,36 @@ export function useCharacterRealtime(characterId: string) {
       void supabase.removeChannel(channel);
     };
   }, [characterId, queryClient]);
+}
+
+/** The Dungeon Master's screen: every player roll and every thing a player adds pops up as it happens. */
+export function useDmPopups(campaignId: string, userId: string) {
+  useEffect(() => {
+    const channel = supabase
+      .channel(`dm-popups-${campaignId}-${Math.random().toString(36).slice(2)}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "dice_rolls", filter: `campaign_id=eq.${campaignId}` },
+        (payload) => {
+          const r = payload.new as DiceRoll;
+          if (r.user_id === userId) return;
+          toast(`${r.roller || "A player"} rolled ${r.total}`, {
+            description: `${r.label ? `${r.label} · ` : ""}${r.expression} ${r.detail}`,
+          });
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "campaign_activity", filter: `campaign_id=eq.${campaignId}` },
+        (payload) => {
+          const a = payload.new as Activity;
+          toast(`${a.character_name || "A character"} ${a.summary}`);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [campaignId, userId]);
 }

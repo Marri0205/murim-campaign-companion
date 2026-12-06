@@ -10,3 +10,9 @@
 - [x] Admin code unlocks rule-set creation for free
 - [ ] Paid unlock for rule-set creation, $9.99 one-time with Paddle — waits on the workspace moving to a paid Lovable plan (built-in payments need it)
 - [ ] Admin code that changes on a schedule, with each new code emailed to the owner — waits on an email domain the owner owns; changes every month, sent only to youngmarri11@gmail.com
+- [x] Saved maps, detailed (40 × 28) maps with more terrain and zoom
+- [x] Hidden things revealed to a character by Perception/Investigation-style rolls, with AI suggestions
+- [x] NPC belongings with AI help and drops; item weight that burdens rolls
+- [x] Dungeon Master activity log and roll pop-ups; players move only their own character, mounts and summons
+- [x] Story chapters written by the Dungeon Master and revealed to players
+- [ ] Check with a second player account that one player cannot move another's tokens or see another's discoveries — waits on a second account in the campaign

@@ -20,7 +20,10 @@ import {
   abilityMod,
   affinityLabel,
   applyDelta,
+  carriedWeight,
+  carryCapacity,
   clamp,
+  encumbrance,
   formatMod,
   parseDice,
   proficiencyBonus,
@@ -476,7 +479,10 @@ const CURRENCIES = [
   ["spirit_stones", "Spirit stones"],
 ] as const;
 
-function InventoryTab({ c, save, canEdit, canEditCore }: TabProps) {
+function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
+  const weight = carriedWeight(c.inventory);
+  const strength = rules.system ? 10 : c.strength;
+  const load = encumbrance(weight, strength);
   const patchItem = (id: string, change: Partial<Item>) =>
     void save({ inventory: c.inventory.map((i) => (i.id === id ? { ...i, ...change } : i)) });
 
@@ -496,6 +502,13 @@ function InventoryTab({ c, save, canEdit, canEditCore }: TabProps) {
           ))}
         </div>
       </Panel>
+      <Panel title="Carried weight" hanzi="重">
+        <Meter label="Load" tone="gold" value={Math.min(weight, carryCapacity(strength))} max={carryCapacity(strength)} />
+        <p data-testid="load-status" className={`mt-2 text-sm ${load.level === "light" ? "text-muted-foreground" : "text-crimson"}`}>
+          {weight} lb of {carryCapacity(strength)} lb · {load.label}
+          {load.level !== "light" ? ` — ${formatMod(load.penalty)} to every check${load.physicalDisadvantage ? ", disadvantage on Strength, Dexterity and Constitution" : ""}` : ""}
+        </p>
+      </Panel>
       {(["equipment", "treasure", "item"] as const).map((kind) => {
         const items = c.inventory.filter((i) => i.kind === kind);
         return (
@@ -507,6 +520,7 @@ function InventoryTab({ c, save, canEdit, canEditCore }: TabProps) {
                   <div className="min-w-0">
                     <p className="truncate">
                       {i.name} {i.qty > 1 ? <span className="text-muted-foreground">×{i.qty}</span> : null}
+                      {i.weight ? <span className="ml-2 text-xs text-muted-foreground tabular-nums">{i.weight} lb{i.qty > 1 ? " each" : ""}</span> : null}
                       {i.equipped ? <span className="ml-2 rounded-sm bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">Equipped</span> : null}
                     </p>
                     {i.description ? <p className="text-sm text-muted-foreground">{i.description}</p> : null}
@@ -547,7 +561,7 @@ function InventoryTab({ c, save, canEdit, canEditCore }: TabProps) {
               if (!name) return;
               const kind = (["item", "equipment", "treasure"] as const).find((k) => k === text(f, "kind")) ?? "item";
               void save({
-                inventory: [...c.inventory, { id: newId(), name, kind, qty: clamp(num(f, "qty", 1), 1, 9999), equipped: false, description: text(f, "description") }],
+                inventory: [...c.inventory, { id: newId(), name, kind, qty: clamp(num(f, "qty", 1), 1, 9999), equipped: false, description: text(f, "description"), weight: Math.min(2000, Math.max(0, num(f, "weight"))) }],
               });
             }}
           >
@@ -558,6 +572,7 @@ function InventoryTab({ c, save, canEdit, canEditCore }: TabProps) {
               <option value="treasure">Spiritual treasure</option>
             </select>
             <input name="qty" type="number" min={1} defaultValue={1} aria-label="Quantity" className="field" />
+            <input name="weight" type="number" min={0} step="0.1" aria-label="Weight in pounds" placeholder="Weight (lb)" className="field" />
             <input name="description" aria-label="Item description" placeholder="Description" className="field" />
           </AddForm>
         </Panel>
@@ -745,7 +760,15 @@ export function CharacterSheet({
         </TabsContent>
         <TabsContent value="dice">
           <Panel title="Dice" hanzi="骰">
-            <DiceRoller userId={userId} campaignId={c.campaign_id} roller={c.name} checks={rules.stats} proficiency={proficiencyBonus(c.realm)} />
+            <DiceRoller
+              userId={userId}
+              campaignId={c.campaign_id}
+              roller={c.name}
+              checks={rules.stats}
+              proficiency={proficiencyBonus(c.realm)}
+              load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength)}
+              characterId={c.owner_id === userId ? c.id : undefined}
+            />
           </Panel>
         </TabsContent>
       </Tabs>

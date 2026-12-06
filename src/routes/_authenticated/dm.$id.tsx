@@ -10,9 +10,10 @@ import { CharacterSheet } from "@/components/murim/character-sheet";
 import { DiceRoller } from "@/components/murim/dice-roller";
 import { MapPanel } from "@/components/murim/map-panel";
 import { NpcPanel } from "@/components/murim/npc-panel";
+import { ActivityPanel, StoryPanel } from "@/components/murim/story-panel";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useCampaignRealtime } from "@/hooks/use-realtime";
+import { useCampaignRealtime, useDmPopups } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { campaignCharactersQuery, campaignQuery, membersQuery, updateCharacter, type Character } from "@/lib/data";
@@ -57,7 +58,7 @@ function Rewards({ campaignId, party }: { campaignId: string; party: Character[]
             silver: c.silver + n("silver"),
             spirit_stones: c.spirit_stones + n("spirit_stones"),
             ...(itemName
-              ? { inventory: [...c.inventory, { id: crypto.randomUUID(), name: itemName, kind, qty: 1, equipped: false, description: "Granted by the Dungeon Master" }] }
+              ? { inventory: [...c.inventory, { id: crypto.randomUUID(), name: itemName, kind, qty: 1, equipped: false, description: "Granted by the Dungeon Master", weight: Math.min(2000, Math.max(0, Number(f.get("weight")) || 0)) }] }
               : {}),
           }),
         ),
@@ -108,6 +109,10 @@ function Rewards({ campaignId, party }: { campaignId: string; party: Character[]
           <option value="treasure">Spiritual treasure</option>
         </select>
       </label>
+      <label className="text-xs uppercase tracking-wider text-muted-foreground">
+        Item weight (lb)
+        <input name="weight" type="number" min={0} step="0.1" defaultValue={0} className="field mt-1 tabular-nums" />
+      </label>
       <Button type="submit" className="sm:col-span-2 lg:col-span-3">
         Grant reward
       </Button>
@@ -124,6 +129,7 @@ function DmDashboard() {
   const members = useQuery(membersQuery(id));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   useCampaignRealtime(id);
+  useDmPopups(id, campaign.dm_id === user.id ? user.id : "");
 
   if (campaign.dm_id !== user.id) {
     return (
@@ -172,6 +178,8 @@ function DmDashboard() {
           <TabsTrigger value="party">Party</TabsTrigger>
           <TabsTrigger value="map">Map</TabsTrigger>
           <TabsTrigger value="npcs">NPCs</TabsTrigger>
+          <TabsTrigger value="story">Story</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="rewards">Rewards</TabsTrigger>
           <TabsTrigger value="missions">Missions</TabsTrigger>
           <TabsTrigger value="atlas">Atlas</TabsTrigger>
@@ -190,7 +198,13 @@ function DmDashboard() {
           <MapPanel campaignId={id} characters={party} userId={user.id} isDm />
         </TabsContent>
         <TabsContent value="npcs">
-          <NpcPanel campaignId={id} />
+          <NpcPanel campaignId={id} characters={party} />
+        </TabsContent>
+        <TabsContent value="story">
+          <StoryPanel campaignId={id} isDm />
+        </TabsContent>
+        <TabsContent value="activity">
+          <ActivityPanel campaignId={id} />
         </TabsContent>
         <TabsContent value="rewards">
           <Panel title="Grant rewards" hanzi="賞">

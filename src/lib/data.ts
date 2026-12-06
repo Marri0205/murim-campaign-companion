@@ -6,6 +6,7 @@ import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import type { Bond, FactionRep, Item, Shadow, Technique } from "@/lib/game";
+import type { HiddenThing } from "@/lib/world";
 
 type CharacterRow = Tables<"characters">;
 export type Character = Omit<
@@ -27,7 +28,12 @@ export type Combatant = Tables<"combatants">;
 export type DiceRoll = Tables<"dice_rolls">;
 export type CampaignMap = Tables<"campaign_maps">;
 export type MapToken = Tables<"map_tokens">;
-export type Npc = Tables<"npcs">;
+export type Npc = Omit<Tables<"npcs">, "items"> & { items: Item[] };
+export type MapSecret = Tables<"map_secrets">;
+export type Discovery = Tables<"secret_discoveries">;
+export type SavedMap = Omit<Tables<"saved_maps">, "secrets"> & { secrets: HiddenThing[] };
+export type Activity = Tables<"campaign_activity">;
+export type StoryEntry = Tables<"story_entries">;
 export type GameSystem = Omit<Tables<"game_systems">, "stats" | "tiers"> & {
   stats: { key: string; label: string }[];
   tiers: string[];
@@ -199,6 +205,72 @@ export const npcsQuery = (campaignId: string) =>
     queryKey: ["campaign", campaignId, "npcs"],
     queryFn: async () => {
       const { data, error } = await supabase.from("npcs").select("*").eq("campaign_id", campaignId).order("created_at");
+      fail(error);
+      return (data ?? []) as unknown as Npc[];
+    },
+  });
+
+/** Hidden things on the map. Only the Dungeon Master can read them. */
+export const secretsQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "secrets"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("map_secrets").select("*").eq("campaign_id", campaignId).order("created_at");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+/** What characters have found: all of them for the Dungeon Master, a player's own otherwise. */
+export const discoveriesQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "discoveries"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("secret_discoveries")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("created_at", { ascending: false });
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export const savedMapsQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "saved-maps"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("saved_maps")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("created_at", { ascending: false });
+      fail(error);
+      return (data ?? []) as unknown as SavedMap[];
+    },
+  });
+
+export const activityQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "activity"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("campaign_activity")
+        .select("*")
+        .eq("campaign_id", campaignId)
+        .order("created_at", { ascending: false })
+        .limit(60);
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+/** Story chapters: every one for the Dungeon Master, only revealed ones for players. */
+export const storyQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "story"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("story_entries").select("*").eq("campaign_id", campaignId).order("created_at");
       fail(error);
       return data ?? [];
     },

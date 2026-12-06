@@ -36,7 +36,7 @@ export type AttributeKey = (typeof ATTRIBUTES)[number]["key"];
 export type Technique = { id: string; name: string; description: string; kiCost: number; damage: string };
 export type Shadow = { id: string; name: string; rank: string; power: number; kiCost: number; summoned: boolean };
 export type ItemKind = "item" | "equipment" | "treasure";
-export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string };
+export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string; /** Pounds per unit. */ weight?: number };
 export type Bond = { id: string; name: string; role: string; affinity: number };
 export type FactionRep = { id: string; name: string; reputation: number };
 
@@ -201,4 +201,70 @@ export function affinityLabel(value: number) {
   if (value < 20) return "Neutral";
   if (value < 60) return "Friendly";
   return "Sworn ally";
+}
+
+// ----- Skill checks -----
+
+export const SKILLS = [
+  { key: "perception", label: "Perception", ability: "wisdom" },
+  { key: "investigation", label: "Investigation", ability: "intelligence" },
+  { key: "insight", label: "Insight", ability: "wisdom" },
+  { key: "survival", label: "Survival", ability: "wisdom" },
+  { key: "arcana", label: "Arcana", ability: "intelligence" },
+  { key: "history", label: "History", ability: "intelligence" },
+  { key: "stealth", label: "Stealth", ability: "dexterity" },
+  { key: "athletics", label: "Athletics", ability: "strength" },
+] as const satisfies readonly { key: string; label: string; ability: AttributeKey }[];
+export type SkillKey = (typeof SKILLS)[number]["key"];
+export const SKILL_KEYS = SKILLS.map((s) => s.key) as [SkillKey, ...SkillKey[]];
+
+export function skillInfo(key: string) {
+  return SKILLS.find((s) => s.key === key) ?? SKILLS[0];
+}
+
+// ----- Carry weight -----
+
+const PHYSICAL = new Set<string>(["strength", "dexterity", "constitution"]);
+
+/** Total pounds carried: each item's weight times its quantity. */
+export function carriedWeight(items: readonly Pick<Item, "qty" | "weight">[]) {
+  const total = items.reduce((sum, i) => sum + Math.max(0, Number(i.weight) || 0) * Math.max(1, Number(i.qty) || 1), 0);
+  return Math.round(total * 10) / 10;
+}
+
+/** A character carries Strength x 15 lb; past x 5 they are encumbered, past x 10 heavily. */
+export function carryCapacity(strength: number) {
+  return Math.max(1, strength) * 15;
+}
+
+export type Encumbrance = { level: "light" | "encumbered" | "heavy"; label: string; penalty: number; physicalDisadvantage: boolean };
+
+export function encumbrance(weight: number, strength: number): Encumbrance {
+  const s = Math.max(1, strength);
+  if (weight > s * 10) return { level: "heavy", label: "Heavily encumbered", penalty: -5, physicalDisadvantage: true };
+  if (weight > s * 5) return { level: "encumbered", label: "Encumbered", penalty: -2, physicalDisadvantage: false };
+  return { level: "light", label: "Unburdened", penalty: 0, physicalDisadvantage: false };
+}
+
+/** Advantage and disadvantage cancel each other, as in 5e. */
+export function combineMode(mode: RollMode, forcedDisadvantage: boolean): RollMode {
+  if (!forcedDisadvantage) return mode;
+  return mode === "advantage" ? "normal" : "disadvantage";
+}
+
+/** The d20 check a character makes with one stat, with their load counted in. */
+export function checkSpec(opts: {
+  score: number;
+  /** The stat's key; Strength, Dexterity and Constitution checks suffer most under a heavy load. */
+  statKey: string;
+  proficiency: number;
+  mode: RollMode;
+  load: Encumbrance;
+}): RollSpec {
+  return {
+    count: 1,
+    sides: 20,
+    modifier: abilityMod(opts.score) + opts.proficiency + opts.load.penalty,
+    mode: combineMode(opts.mode, opts.load.physicalDisadvantage && PHYSICAL.has(opts.statKey)),
+  };
 }

@@ -1,18 +1,24 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { EmptyNote } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
+import { rollSkillCheck } from "@/lib/checks.functions";
 import { logRoll, rollsQuery, type DiceRoll } from "@/lib/data";
 import {
-  abilityMod,
+  SKILLS,
+  checkSpec,
+  encumbrance,
   formatMod,
   proficiencyBonus,
   rollDice,
   type RollMode,
   type RollResult,
+  type Encumbrance,
   type RollSpec,
+  type SkillKey,
 } from "@/lib/game";
 import { cn } from "@/lib/utils";
 
@@ -71,13 +77,19 @@ export function DiceRoller({
   roller,
   checks,
   proficiency = proficiencyBonus(1),
+  load = encumbrance(0, 10),
+  characterId,
 }: {
   userId: string;
   campaignId: string | null;
   roller: string;
   /** Stat checks offered under the dice, with the proficiency bonus that may be added. */
-  checks?: { label: string; short: string; value: number }[];
+  checks?: { key?: string; label: string; short: string; value: number }[];
   proficiency?: number;
+  /** How weighed down the character is; it lowers their checks. */
+  load?: Encumbrance;
+  /** With a character, skill checks are rolled on the server and can uncover hidden things on the map. */
+  characterId?: string | undefined;
 }) {
   const [sides, setSides] = useState(20);
   const [count, setCount] = useState(1);
@@ -87,6 +99,28 @@ export function DiceRoller({
   const [last, setLast] = useState<{ result: RollResult; label: string; n: number } | null>(null);
   const roll = useRoller({ userId, campaignId, roller });
   const history = useQuery(rollsQuery(campaignId ? { campaignId } : { userId }));
+  const queryClient = useQueryClient();
+  const skillCheck = useServerFn(rollSkillCheck);
+  const [searching, setSearching] = useState(false);
+
+  const runSkill = async (skill: SkillKey) => {
+    if (!characterId || searching) return;
+    setSearching(true);
+    try {
+      const r = await skillCheck({ data: { characterId, skill, mode, proficient } });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      setLast((prev) => ({ result: r.result, label: r.label, n: (prev?.n ?? 0) + 1 }));
+      for (const f of r.found) toast.success(`You notice: ${f.title}`, { description: f.detail, duration: 12_000 });
+      await queryClient.invalidateQueries({ queryKey: campaignId ? ["campaign", campaignId] : ["rolls", userId] });
+    } catch {
+      toast.error("The check could not be rolled. Try again.");
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const run = async (spec: RollSpec, label: string) => {
     const result = await roll(spec, label);
@@ -171,18 +205,38 @@ export function DiceRoller({
             </div>
             <div className="grid grid-cols-3 gap-2">
               {checks.map((a) => {
-                const mod = abilityMod(a.value) + (proficient ? proficiency : 0);
+                const spec = checkSpec({ score: a.value, statKey: a.key ?? "", proficiency: proficient ? proficiency : 0, mode, load });
                 return (
-                  <Button
-                    key={a.label}
-                    variant="secondary"
-                    onClick={() => void run({ count: 1, sides: 20, modifier: mod, mode }, `${a.label} check`)}
-                  >
-                    {a.short} {formatMod(mod)}
+                  <Button key={a.label} variant="secondary" onClick={() => void run(spec, `${a.label} check`)}>
+                    {a.short} {formatMod(spec.modifier)}
                   </Button>
                 );
               })}
             </div>
+            {load.level !== "light" ? (
+              <p className="text-xs text-crimson">
+                {load.label}: {formatMod(load.penalty)} to every check
+                {load.physicalDisadvantage ? ", and disadvantage on Strength, Dexterity and Constitution" : ""}.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {characterId ? (
+          <div className="space-y-2 border-t border-border pt-4">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Skill checks (d20)</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Skill checks">
+              {SKILLS.map((k) => (
+                <Button key={k.key} variant="outline" disabled={searching} onClick={() => void runSkill(k.key)}>
+                  {k.label}
+                </Button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {campaignId
+                ? "A good enough roll reveals hidden things near your character on the map — only to you."
+                : "Enter a campaign to search its map for hidden things."}
+            </p>
           </div>
         ) : null}
       </div>

@@ -103,3 +103,52 @@ describe("Map tiles", () => {
     expect(paintTile(tiles, MAP_COLS, 1, 1, "Z")).toBe(tiles);
   });
 });
+
+import { carriedWeight, carryCapacity, checkSpec, combineMode, encumbrance } from "@/lib/game";
+import { resizeTiles, secretsFound, toHiddenThings } from "@/lib/world";
+
+describe("Carry weight", () => {
+  it("adds each item's weight times its quantity", () => {
+    expect(carriedWeight([{ qty: 2, weight: 3 }, { qty: 1, weight: 40 }, { qty: 5 }])).toBe(46);
+  });
+
+  it("burdens a character past 5 and 10 times their Strength", () => {
+    expect(carryCapacity(10)).toBe(150);
+    expect(encumbrance(50, 10).level).toBe("light");
+    expect(encumbrance(51, 10)).toMatchObject({ level: "encumbered", penalty: -2, physicalDisadvantage: false });
+    expect(encumbrance(101, 10)).toMatchObject({ level: "heavy", penalty: -5, physicalDisadvantage: true });
+  });
+
+  it("lowers checks under load and gives disadvantage on physical checks when heavy", () => {
+    const heavy = encumbrance(200, 10);
+    expect(checkSpec({ score: 14, statKey: "wisdom", proficiency: 2, mode: "normal", load: heavy })).toMatchObject({ modifier: -1, mode: "normal" });
+    expect(checkSpec({ score: 14, statKey: "dexterity", proficiency: 0, mode: "normal", load: heavy })).toMatchObject({ modifier: -3, mode: "disadvantage" });
+    expect(combineMode("advantage", true)).toBe("normal");
+  });
+});
+
+describe("Hidden things", () => {
+  const secrets = [
+    { id: "door", skill: "perception", dc: 15, x: 5, y: 5, radius: 3 },
+    { id: "ledger", skill: "investigation", dc: 10, x: 0, y: 0, radius: 0 },
+  ];
+
+  it("reveals only on the right skill, a high enough roll and within reach", () => {
+    const near = { x: 7, y: 6 };
+    expect(secretsFound(secrets, { skill: "perception", total: 15, position: near }).map((s) => s.id)).toEqual(["door"]);
+    expect(secretsFound(secrets, { skill: "perception", total: 14, position: near })).toEqual([]);
+    expect(secretsFound(secrets, { skill: "perception", total: 30, position: { x: 12, y: 5 } })).toEqual([]);
+    expect(secretsFound(secrets, { skill: "perception", total: 30, position: null })).toEqual([]);
+    expect(secretsFound(secrets, { skill: "investigation", total: 10, position: null }).map((s) => s.id)).toEqual(["ledger"]);
+  });
+
+  it("keeps AI suggestions on the map with a known skill", () => {
+    const [s] = toHiddenThings([{ title: "Trap", detail: "", skill: "smell", dc: 99, x: 80, y: -3 }], 24, 16);
+    expect(s).toMatchObject({ skill: "perception", dc: 40, x: 23, y: 0 });
+  });
+
+  it("keeps the drawn corner when a map grows", () => {
+    const grown = resizeTiles("##..", 2, 4, 3);
+    expect(grown).toBe("##.." + ".." + ".." + "....");
+  });
+});
