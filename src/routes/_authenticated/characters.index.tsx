@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { myCharactersQuery } from "@/lib/data";
+import { randomName } from "@/lib/names";
 import {
   ATTRIBUTES,
   MARTIAL_PATHS,
@@ -82,6 +83,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
   const [path, setPath] = useState<string>("shadow");
   const [scores, setScores] = useState(BASE);
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState("");
   const [systemId, setSystemId] = useState(defaultSystemId);
   const systems = useSystems() ?? [];
   const system = systems.find((s) => s.id === systemId);
@@ -113,8 +115,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const name = String(f.get("name") ?? "").trim();
-    if (!name) return;
+    if (!name.trim()) return;
     setBusy(true);
     const random = mode === "random";
     const build = random ? randomBuild(theme) : { race: race.trim().slice(0, 60), height, weight };
@@ -124,7 +125,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
       .from("characters")
       .insert({
         owner_id: user.id,
-        name,
+        name: name.trim(),
         title: String(f.get("title") ?? "").trim(),
         race: build.race,
         height: Math.min(100_000, Math.max(1, build.height)),
@@ -168,10 +169,15 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">
-              Name
-              <input name="name" required maxLength={60} className="field mt-1" />
-            </label>
+            <div className="text-sm">
+              <label htmlFor="new-character-name">Name</label>
+              <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <input id="new-character-name" name="name" required maxLength={60} className="field" value={name} onChange={(e) => setName(e.target.value)} />
+                <Button type="button" variant="outline" title={system && !system.is_builtin ? "Suggest a name" : `Suggest a ${system?.name ?? "Murim"} name`} onClick={() => setName(randomName(theme))}>
+                  <Dices /> Generate
+                </Button>
+              </div>
+            </div>
             <label className="text-sm">
               Title (optional)
               <input
