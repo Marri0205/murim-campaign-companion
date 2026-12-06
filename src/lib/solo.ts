@@ -26,7 +26,7 @@ export function soloTurnsLeft(usedToday: number) {
 /** Solo play is paid for with a monthly pass, so the AI's cost is covered by the people who use it. */
 export const SOLO_PASS_PRICE = "solo_pass_monthly";
 /** Shown beside every button that opens checkout; keep equal to the price in the payment provider. */
-export const SOLO_PASS_PRICE_LABEL = "$4.99";
+export const SOLO_PASS_PRICE_LABEL = "$19.99";
 
 export type SoloPass = { status: string; current_period_end: string | null };
 
