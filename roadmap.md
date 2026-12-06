@@ -17,9 +17,11 @@
 - [ ] Check with a second player account that one player cannot move another's tokens or see another's discoveries — waits on a second account in the campaign
 - [x] Rename the site to DND Plus
 - [x] Built-in games with tabs and their own look and stats: Murim, One Piece, Dragon Ball, Transformers
-- [ ] Weight that changes Strength and Dexterity (carrying rules stay) — waits on which weight is meant
+- [x] Weight that changes Strength and Dexterity (carrying rules stay): body weight plus carried weight
 - [x] Reword the Rule sets page: a custom rule set is private to its maker's campaigns
 - [x] Private custom games free for everyone; public for $25 a month with a clear fee note (admins free)
 
 - [ ] Credit shop: players buy credits to buy a creator's public game; owner earns 20%, creator the rest, disclosed up front — waits on the owner deciding credit prices and how creators get paid out
 - [ ] Before publishing: decide whether test-mode monthly plans may make a game public on the live site
+- [x] Confirm the built-in games are free everywhere — only publishing an owner's own custom game is charged
+- [ ] Ways to earn (supporter membership, ads) — waits on the owner choosing from the options sent

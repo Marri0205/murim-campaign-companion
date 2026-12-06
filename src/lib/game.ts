@@ -237,13 +237,36 @@ export function carryCapacity(strength: number) {
   return Math.max(1, strength) * 15;
 }
 
-export type Encumbrance = { level: "light" | "encumbered" | "heavy"; label: string; penalty: number; physicalDisadvantage: boolean };
+export const DEFAULT_BODY_WEIGHT = 150;
+export const MAX_BODY_WEIGHT = 100_000;
 
-export function encumbrance(weight: number, strength: number): Encumbrance {
+/**
+ * Body weight plus carried weight changes Strength and Dexterity rolls: every full 100 lb
+ * over 150 gives +1 Strength and -1 Dexterity (up to 3); under 100 lb gives +1 Dexterity and -1 Strength.
+ */
+export function weightShift(bodyWeight: number, carried: number): { strength: number; dexterity: number } {
+  const total = Math.max(0, Number(bodyWeight) || 0) + Math.max(0, Number(carried) || 0);
+  if (total < 100) return { strength: -1, dexterity: 1 };
+  const steps = Math.min(3, Math.max(0, Math.floor((total - DEFAULT_BODY_WEIGHT) / 100)));
+  return { strength: steps, dexterity: steps === 0 ? 0 : -steps };
+}
+
+export type Encumbrance = {
+  level: "light" | "encumbered" | "heavy";
+  label: string;
+  penalty: number;
+  physicalDisadvantage: boolean;
+  /** Bonus or penalty to Strength and Dexterity rolls from body weight plus carried weight. */
+  shift: { strength: number; dexterity: number };
+};
+
+/** How a character's load affects rolls. Without a body weight only the carrying rules apply. */
+export function encumbrance(weight: number, strength: number, bodyWeight?: number): Encumbrance {
   const s = Math.max(1, strength);
-  if (weight > s * 10) return { level: "heavy", label: "Heavily encumbered", penalty: -5, physicalDisadvantage: true };
-  if (weight > s * 5) return { level: "encumbered", label: "Encumbered", penalty: -2, physicalDisadvantage: false };
-  return { level: "light", label: "Unburdened", penalty: 0, physicalDisadvantage: false };
+  const shift = bodyWeight === undefined ? { strength: 0, dexterity: 0 } : weightShift(bodyWeight, weight);
+  if (weight > s * 10) return { level: "heavy", label: "Heavily encumbered", penalty: -5, physicalDisadvantage: true, shift };
+  if (weight > s * 5) return { level: "encumbered", label: "Encumbered", penalty: -2, physicalDisadvantage: false, shift };
+  return { level: "light", label: "Unburdened", penalty: 0, physicalDisadvantage: false, shift };
 }
 
 /** Advantage and disadvantage cancel each other, as in 5e. */
@@ -264,7 +287,11 @@ export function checkSpec(opts: {
   return {
     count: 1,
     sides: 20,
-    modifier: abilityMod(opts.score) + opts.proficiency + opts.load.penalty,
+    modifier:
+      abilityMod(opts.score) +
+      opts.proficiency +
+      opts.load.penalty +
+      (opts.statKey === "strength" ? opts.load.shift.strength : opts.statKey === "dexterity" ? opts.load.shift.dexterity : 0),
     mode: combineMode(opts.mode, opts.load.physicalDisadvantage && PHYSICAL.has(opts.statKey)),
   };
 }

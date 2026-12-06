@@ -197,6 +197,7 @@ export type Database = {
       characters: {
         Row: {
           backstory: string
+          body_weight: number
           campaign_id: string | null
           charisma: number
           constitution: number
@@ -234,6 +235,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           backstory?: string
+          body_weight?: number
           campaign_id?: string | null
           charisma?: number
           constitution?: number
@@ -270,6 +272,7 @@ export type Database = {
         }
         Update: {
           backstory?: string
+          body_weight?: number
           campaign_id?: string | null
           charisma?: number
           constitution?: number

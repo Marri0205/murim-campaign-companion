@@ -47,7 +47,7 @@ export const rollSkillCheck = createServerFn({ method: "POST" })
         statKey: custom ? "" : skill.ability,
         proficiency: data.proficient ? proficiencyBonus(c.realm) : 0,
         mode: data.mode,
-        load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength),
+        load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight)),
       }),
     );
     const label = `${skill.label} check`;

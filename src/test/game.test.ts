@@ -165,3 +165,23 @@ describe("public games on a monthly plan", () => {
     expect(keepsGamePublic("paused")).toBe(false);
   });
 });
+
+import { weightShift } from "@/lib/game";
+
+describe("Body weight and carried weight change Strength and Dexterity", () => {
+  it("counts both weights together", () => {
+    expect(weightShift(150, 0)).toEqual({ strength: 0, dexterity: 0 });
+    expect(weightShift(150, 100)).toEqual({ strength: 1, dexterity: -1 });
+    expect(weightShift(250, 0)).toEqual({ strength: 1, dexterity: -1 });
+    expect(weightShift(90, 5)).toEqual({ strength: -1, dexterity: 1 });
+    expect(weightShift(5000, 0)).toEqual({ strength: 3, dexterity: -3 });
+  });
+
+  it("applies on top of the carrying rules, to Strength and Dexterity rolls only", () => {
+    const load = encumbrance(60, 10, 200); // encumbered (-2), total 260 lb: +1 Strength, -1 Dexterity
+    expect(load).toMatchObject({ level: "encumbered", penalty: -2 });
+    expect(checkSpec({ score: 10, statKey: "strength", proficiency: 0, mode: "normal", load }).modifier).toBe(-1);
+    expect(checkSpec({ score: 10, statKey: "dexterity", proficiency: 0, mode: "normal", load }).modifier).toBe(-3);
+    expect(checkSpec({ score: 10, statKey: "wisdom", proficiency: 0, mode: "normal", load }).modifier).toBe(-2);
+  });
+});

@@ -20,6 +20,8 @@ import {
   abilityMod,
   affinityLabel,
   applyDelta,
+  DEFAULT_BODY_WEIGHT,
+  MAX_BODY_WEIGHT,
   carriedWeight,
   carryCapacity,
   clamp,
@@ -482,7 +484,8 @@ const CURRENCIES = [
 function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const weight = carriedWeight(c.inventory);
   const strength = rules.system ? 10 : c.strength;
-  const load = encumbrance(weight, strength);
+  const bodyWeight = Number(c.body_weight);
+  const load = encumbrance(weight, strength, bodyWeight);
   const patchItem = (id: string, change: Partial<Item>) =>
     void save({ inventory: c.inventory.map((i) => (i.id === id ? { ...i, ...change } : i)) });
 
@@ -508,6 +511,26 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
           {weight} lb of {carryCapacity(strength)} lb · {load.label}
           {load.level !== "light" ? ` — ${formatMod(load.penalty)} to every check${load.physicalDisadvantage ? ", disadvantage on Strength, Dexterity and Constitution" : ""}` : ""}
         </p>
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 border-t border-border pt-3">
+          <p data-testid="weight-shift" className="min-w-0 text-sm text-muted-foreground">
+            Total weight {Math.round((bodyWeight + weight) * 10) / 10} lb (body + gear) ·{" "}
+            <span className="text-gold">
+              Strength rolls {formatMod(load.shift.strength)}, Dexterity rolls {formatMod(load.shift.dexterity)}
+            </span>
+            <span className="mt-1 block text-xs">
+              Every full 100 lb over {DEFAULT_BODY_WEIGHT} adds 1 to Strength rolls and takes 1 from Dexterity rolls (up to 3). Under
+              100 lb it is the other way round.
+            </span>
+          </p>
+          <label className="text-xs uppercase tracking-wider text-muted-foreground">
+            Body weight (lb)
+            {canEditCore ? (
+              <NumField label="Body weight in pounds" value={bodyWeight} min={1} max={MAX_BODY_WEIGHT} onCommit={(v) => void save({ body_weight: v })} className="mt-1 w-28" />
+            ) : (
+              <span className="mt-1 block font-display text-xl normal-case tracking-normal text-gold tabular-nums">{bodyWeight}</span>
+            )}
+          </label>
+        </div>
       </Panel>
       {(["equipment", "treasure", "item"] as const).map((kind) => {
         const items = c.inventory.filter((i) => i.kind === kind);
@@ -766,7 +789,7 @@ export function CharacterSheet({
               roller={c.name}
               checks={rules.stats}
               proficiency={proficiencyBonus(c.realm)}
-              load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength)}
+              load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight))}
               characterId={c.owner_id === userId ? c.id : undefined}
             />
           </Panel>
