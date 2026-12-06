@@ -24,4 +24,4 @@
 - [ ] Credit shop: players buy credits to buy a creator's public game; owner earns 20%, creator the rest, disclosed up front — waits on the owner deciding credit prices and how creators get paid out
 - [ ] Before publishing: decide whether test-mode monthly plans may make a game public on the live site
 - [x] Confirm the built-in games are free everywhere — only publishing an owner's own custom game is charged
-- [ ] Ways to earn (supporter membership, ads) — waits on the owner choosing from the options sent
+- [ ] Ways to earn (supporter membership; no ads, owner wants the site ad-free) — waits on the owner choosing
