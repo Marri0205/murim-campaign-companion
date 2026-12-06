@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Check publishing readiness — custom domain needs DNS corrections; review security scan findings before launch
 - [x] Shared campaign map: everyone views, players move their own character, Dungeon Master places NPCs and paints terrain
 - [x] AI helper for the Dungeon Master: generate maps/layouts and NPCs with their own thoughts
 - [x] Custom rule sets (own stats, bars, ranks) usable for characters
