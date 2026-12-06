@@ -38,7 +38,7 @@ use the editor.
 - The app is dark-only; colors and fonts are tokens in `src/styles.css` (`gold`, `crimson`, `violet`, `hp`, `ki`).
 - AI calls go through `generateWorld` in `src/lib/ai.functions.ts` (server-side, Dungeon Master only, structured JSON); the browser saves the result through RLS, so the AI never writes to the database itself.
 - Admin role is granted only by `redeemAdminCode` (`src/lib/admin.functions.ts`), which compares against the `ADMIN_ACCESS_CODE` secret server-side; the code never appears in source.
-- Rule-set creation is gated by the `game_systems` insert policy (`has_role(admin)` today); a paid unlock must extend that policy, not just the UI.
+- Custom games (`game_systems`) are free to create; the insert policy only checks ownership. Publishing one (`is_public`) is the paid right, enforced by `guard_game_system_public`, never only in the UI.
 - Custom rule sets change labels and stats through `rulesFor()` in `src/hooks/use-systems.ts`; screens read a character through it instead of Murim constants.
 - Map terrain is one string of tile characters defined in `src/lib/world.ts`; NPC details (`npcs`) are Dungeon-Master-only while `map_tokens` are visible to the party.
 - Profile and rule-set reads are scoped to owners and campaign relationships in RLS; `characters_guard_system_access` checks new rule-set assignments to prevent gaining private-rule access by attaching a guessed ID.
@@ -48,4 +48,4 @@ use the editor.
 - Mount and summon tokens point at their character through `map_tokens.owner_character_id` (`character_id` stays unique for the character's own token); player move rights are RLS policies on that column.
 - `campaign_activity` is written only by the `characters_log_additions` trigger; a new JSON list on `characters` must be added there to show in the Dungeon Master's log.
 - The site is "DND Plus"; its built-in games are `GAMES` in `src/lib/games.ts`, each a `game_systems` row with `is_builtin` and a `theme` whose colors are the `:root[data-game]` blocks in `src/styles.css`, applied by `useGameTheme`: a new game needs all three.
-- `purchases` is written only by the signed payment webhook (`src/routes/api/public/payments/webhook.ts`); paid rights are checked in the database (`has_rule_set_unlock` in the insert policy, `guard_game_system_public` for publishing), so the browser can never grant itself one.
+- `subscriptions` (the $25-a-month public plan, one per game) is written only by the signed payment webhook (`src/routes/api/public/payments/webhook.ts`), which also flips `is_public`; the browser can never grant itself a paid right.

@@ -8,7 +8,6 @@
 - [x] AI helper for the Dungeon Master: generate maps/layouts and NPCs with their own thoughts
 - [x] Custom rule sets (own stats, bars, ranks) usable for characters
 - [x] Admin code unlocks rule-set creation for free
-- [ ] Paid unlock for rule-set creation, $9.99 one-time with Paddle — waits on the workspace moving to a paid Lovable plan (built-in payments need it)
 - [ ] Admin code that changes on a schedule, with each new code emailed to the owner — waits on an email domain the owner owns; changes every month, sent only to youngmarri11@gmail.com
 - [x] Saved maps, detailed (40 × 28) maps with more terrain and zoom
 - [x] Hidden things revealed to a character by Perception/Investigation-style rolls, with AI suggestions
@@ -17,10 +16,10 @@
 - [x] Story chapters written by the Dungeon Master and revealed to players
 - [ ] Check with a second player account that one player cannot move another's tokens or see another's discoveries — waits on a second account in the campaign
 - [x] Rename the site to DND Plus
-- [ ] $9.99 one-time unlock: product, checkout and automatic unlock after payment
 - [x] Built-in games with tabs and their own look and stats: Murim, One Piece, Dragon Ball, Transformers
-- [ ] Public creations for an extra fee, with a visible note about the fee and the owner's 20% — waits on the fee amount and who gets the other 80%
 - [ ] Weight that changes Strength and Dexterity (carrying rules stay) — waits on which weight is meant
-- [ ] Before publishing: stop test purchases from unlocking rule-set creation
 - [x] Reword the Rule sets page: a custom rule set is private to its maker's campaigns
-- [ ] Public rule sets for $25 with a clear fee note — the 20% wording waits on who gets the other 80%
+- [x] Private custom games free for everyone; public for $25 a month with a clear fee note (admins free)
+
+- [ ] Credit shop: players buy credits to buy a creator's public game; owner earns 20%, creator the rest, disclosed up front — waits on the owner deciding credit prices and how creators get paid out
+- [ ] Before publishing: decide whether test-mode monthly plans may make a game public on the live site

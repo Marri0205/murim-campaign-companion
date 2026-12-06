@@ -11,16 +11,17 @@ import { usePaddleCheckout } from "@/hooks/use-paddle-checkout";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { redeemAdminCode } from "@/lib/admin.functions";
-import { isAdminQuery, ruleSetUnlockQuery, systemsQuery } from "@/lib/data";
-import { PUBLIC_RULE_SET_PRICE, RULE_SET_UNLOCK_PRICE, canCreateRuleSets } from "@/lib/game";
+import { billingPortalUrl } from "@/lib/payments.functions";
+import { isAdminQuery, systemsQuery } from "@/lib/data";
+import { PUBLIC_RULE_SET_PRICE } from "@/lib/game";
 
 export const Route = createFileRoute("/_authenticated/systems")({
   head: () => ({
     meta: [
-      { title: "Rule sets — DND Plus" },
-      { name: "description", content: "Custom rule sets for your own style of game." },
-      { property: "og:title", content: "Rule sets — DND Plus" },
-      { property: "og:description", content: "Custom rule sets for your own style of game." },
+      { title: "Custom games — DND Plus" },
+      { name: "description", content: "Create your own game with its own stats, bars and ranks." },
+      { property: "og:title", content: "Custom games — DND Plus" },
+      { property: "og:description", content: "Create your own game with its own stats, bars and ranks." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -52,22 +53,13 @@ function SystemsPage() {
   });
   const admin = useQuery(isAdminQuery(user.id));
   const redeem = useServerFn(redeemAdminCode);
-  const justPaid = checkout === "success";
-  // After paying, the purchase arrives a moment later: keep checking until it shows.
-  const unlock = useQuery({
-    ...ruleSetUnlockQuery(user.id),
-    refetchInterval: (q) => (justPaid && !q.state.data ? 2500 : false),
-  });
+  const portal = useServerFn(billingPortalUrl);
+  const manage = async (systemId: string) => {
+    const { url } = await portal({ data: { systemId } });
+    if (url) window.open(url, "_blank", "noopener");
+    else toast.error("Your monthly plan could not be opened. Try again in a moment.");
+  };
   const { openCheckout, loading } = usePaddleCheckout();
-  const canCreate = canCreateRuleSets({ isAdmin: admin.data === true, hasPaid: unlock.data === true });
-
-  const buy = () =>
-    openCheckout({
-      priceId: RULE_SET_UNLOCK_PRICE,
-      userId: user.id,
-      email: user.email,
-      successPath: "/systems?checkout=success",
-    }).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Checkout could not open."));
 
   const create = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -76,7 +68,7 @@ function SystemsPage() {
     const name = String(f.get("name") ?? "").trim();
     const labels = splitList(f.get("stats"), 12);
     if (!name || labels.length === 0) {
-      toast.error("Give the rule set a name and at least one stat.");
+      toast.error("Give the game a name and at least one stat.");
       return;
     }
     const { error } = await supabase.from("game_systems").insert({
@@ -129,72 +121,55 @@ function SystemsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl text-gilded sm:text-3xl">Rule sets</h1>
+        <h1 className="text-2xl text-gilded sm:text-3xl">Custom games</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Make your own universe with its own stats, bars and ranks. A rule set you create is private: only you and
-          the players in your campaigns can see it and make characters with it. The built-in games below are free for
-          everyone.
+          Make your own game for free, completely separate from the built-in ones on the tabs, with its own stats,
+          bars and ranks. A game you create is private: only you and the players in your campaigns can see it and make
+          characters with it. The built-in games below are free for everyone.
         </p>
       </div>
 
-      {canCreate ? (
-        <Panel title="Create your own rule set" hanzi="創">
-          <form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">
-              Name
-              <input name="name" required maxLength={60} placeholder="Grand Line Pirates" className="field mt-1" />
-            </label>
-            <label className="text-sm">
-              Description
-              <input name="description" maxLength={200} placeholder="Devil fruits, crews and bounties" className="field mt-1" />
-            </label>
-            <label className="text-sm">
-              Health bar name
-              <input name="hp_label" maxLength={20} placeholder="HP" className="field mt-1" />
-            </label>
-            <label className="text-sm">
-              Energy bar name
-              <input name="energy_label" maxLength={20} placeholder="Haki" className="field mt-1" />
-            </label>
-            <label className="text-sm sm:col-span-2">
-              Stats, separated by commas (up to 12)
-              <input name="stats" required placeholder="Strength, Speed, Willpower, Devil Fruit" className="field mt-1" />
-            </label>
-            <label className="text-sm sm:col-span-2">
-              Ranks from lowest to highest, separated by commas (optional, up to 12)
-              <input name="tiers" placeholder="Rookie, Supernova, Warlord, Emperor" className="field mt-1" />
-            </label>
-            <Button type="submit" className="sm:col-span-2">
-              Create rule set
-            </Button>
-          </form>
-        </Panel>
-      ) : (
-        <Panel title="Create your own rule sets" hanzi="鎖">
-          <p className="text-sm">
-            Creating your own universe is a paid extra: <span className="text-gold">$9.99, paid once</span>. After
-            that you can create as many rule sets as you like, forever, for use in your own campaigns.
-          </p>
-          {justPaid ? (
-            <p className="mt-3 text-sm text-gold" role="status">
-              Thank you! Confirming your payment…
-            </p>
-          ) : (
-            <Button className="mt-3" onClick={() => void buy()} disabled={loading}>
-              Unlock for $9.99
-            </Button>
-          )}
-          <form onSubmit={enterCode} className="mt-4 grid max-w-md grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border pt-4">
-            <input name="code" type="password" required aria-label="Admin code" placeholder="Admin code" autoComplete="off" className="field" />
-            <Button type="submit" variant="secondary">
-              Use admin code
-            </Button>
-          </form>
-          <p className="mt-2 text-xs text-muted-foreground">Admins create rule sets for free.</p>
-        </Panel>
+      <Panel title="Create your own game" hanzi="創">
+        <form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">
+            Name
+            <input name="name" required maxLength={60} placeholder="Grand Line Pirates" className="field mt-1" />
+          </label>
+          <label className="text-sm">
+            Description
+            <input name="description" maxLength={200} placeholder="Devil fruits, crews and bounties" className="field mt-1" />
+          </label>
+          <label className="text-sm">
+            Health bar name
+            <input name="hp_label" maxLength={20} placeholder="HP" className="field mt-1" />
+          </label>
+          <label className="text-sm">
+            Energy bar name
+            <input name="energy_label" maxLength={20} placeholder="Haki" className="field mt-1" />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            Stats, separated by commas (up to 12)
+            <input name="stats" required placeholder="Strength, Speed, Willpower, Devil Fruit" className="field mt-1" />
+          </label>
+          <label className="text-sm sm:col-span-2">
+            Ranks from lowest to highest, separated by commas (optional, up to 12)
+            <input name="tiers" placeholder="Rookie, Supernova, Warlord, Emperor" className="field mt-1" />
+          </label>
+          <Button type="submit" className="sm:col-span-2">
+            Create game
+          </Button>
+        </form>
+      </Panel>
+      {admin.data ? null : (
+        <form onSubmit={enterCode} className="grid max-w-md grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <input name="code" type="password" required aria-label="Admin code" placeholder="Admin code" autoComplete="off" className="field" />
+          <Button type="submit" variant="secondary">
+            Use admin code
+          </Button>
+        </form>
       )}
 
-      {systems.every((s) => s.is_builtin) ? <EmptyNote>You have no rule sets of your own yet.</EmptyNote> : null}
+      {systems.every((s) => s.is_builtin) ? <EmptyNote>You have no games of your own yet.</EmptyNote> : null}
       <ul className="grid gap-4 sm:grid-cols-2">
         {systems.map((s) => (
           <li key={s.id} className="panel p-4">
@@ -234,13 +209,17 @@ function SystemsPage() {
               </p>
             ) : null}
             {s.is_public && !s.is_builtin ? (
-              <p className="mt-3 text-xs text-gold">Public: every player on DND Plus can use this rule set.</p>
+              <p className="mt-3 text-xs text-gold">Public: every player on DND Plus can use this game.</p>
             ) : null}
             {s.owner_id === user.id && !s.is_builtin ? (
               <div className="mt-3 border-t border-border pt-3">
-                {s.is_public ? (
+                {s.is_public && admin.data ? (
                   <Button size="sm" variant="secondary" onClick={() => void setPublic(s.id, false)}>
                     Make private again
+                  </Button>
+                ) : s.is_public ? (
+                  <Button size="sm" variant="secondary" onClick={() => void manage(s.id)}>
+                    Manage or cancel monthly plan
                   </Button>
                 ) : admin.data ? (
                   <Button size="sm" variant="secondary" onClick={() => void setPublic(s.id, true)}>
@@ -248,14 +227,15 @@ function SystemsPage() {
                   </Button>
                 ) : (
                   <Button size="sm" variant="secondary" disabled={loading} onClick={() => void publish(s.id)}>
-                    Make public for $25
+                    Make public for $25 a month
                   </Button>
                 )}
-                {s.is_public ? null : (
+                {s.is_public || admin.data ? null : (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Please note: this rule set is private to your campaigns. Making it public so every player can use it
-                    costs an extra <span className="text-gold">$25, paid once for this rule set</span>, on top of the
-                    $9.99 unlock. Taking it private again does not refund the fee.
+                    Please note before you pay: this game is private to your campaigns. Making it public, so every
+                    player on DND Plus can use it, costs <span className="text-gold">$25 every month</span> for this
+                    game. You can cancel at any time; when the plan ends the game
+                    becomes private again.
                   </p>
                 )}
               </div>

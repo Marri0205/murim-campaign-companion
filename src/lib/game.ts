@@ -271,13 +271,11 @@ export function checkSpec(opts: {
 
 // ----- Paid unlocks -----
 
-/** The one-time $9.99 purchase that unlocks rule-set creation forever. */
-export const RULE_SET_UNLOCK_PRICE = "rule_set_unlock_once";
+/** The $25-a-month plan that keeps one custom game public; one plan per game. */
+export const PUBLIC_RULE_SET_PRICE = "public_rule_set_monthly";
 
-/** The $25 purchase that makes one rule set public; paid again for each rule set. */
-export const PUBLIC_RULE_SET_PRICE = "public_rule_set_once";
-
-/** Admins create rule sets for free; everyone else must have bought the unlock. */
-export function canCreateRuleSets(who: { isAdmin: boolean; hasPaid: boolean }) {
-  return who.isAdmin || who.hasPaid;
+/** A public game stays public only while its monthly plan is running. */
+export function keepsGamePublic(status: string) {
+  return status === "active" || status === "trialing" || status === "past_due";
 }
+

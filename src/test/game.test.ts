@@ -153,16 +153,15 @@ describe("Hidden things", () => {
   });
 });
 
-import { canCreateRuleSets as canCreate } from "@/lib/game";
+import { keepsGamePublic } from "@/lib/game";
 
-describe("rule-set creation unlock", () => {
-  it("is free for admins", () => {
-    expect(canCreate({ isAdmin: true, hasPaid: false })).toBe(true);
+describe("public games on a monthly plan", () => {
+  it("stay public while the plan is running", () => {
+    expect(keepsGamePublic("active")).toBe(true);
+    expect(keepsGamePublic("past_due")).toBe(true);
   });
-  it("opens for anyone who bought the one-time unlock", () => {
-    expect(canCreate({ isAdmin: false, hasPaid: true })).toBe(true);
-  });
-  it("stays locked for everyone else", () => {
-    expect(canCreate({ isAdmin: false, hasPaid: false })).toBe(false);
+  it("go private again once the plan is canceled or paused", () => {
+    expect(keepsGamePublic("canceled")).toBe(false);
+    expect(keepsGamePublic("paused")).toBe(false);
   });
 });

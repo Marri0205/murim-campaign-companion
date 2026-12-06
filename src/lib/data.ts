@@ -5,7 +5,7 @@ import { notFound } from "@tanstack/react-router";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { RULE_SET_UNLOCK_PRICE, type Bond, type FactionRep, type Item, type Shadow, type Technique } from "@/lib/game";
+import type { Bond, FactionRep, Item, Shadow, Technique } from "@/lib/game";
 import type { HiddenThing } from "@/lib/world";
 
 type CharacterRow = Tables<"characters">;
@@ -317,19 +317,3 @@ export async function logRoll(roll: {
   const { error } = await supabase.from("dice_rolls").insert(roll);
   fail(error);
 }
-
-/** Whether this person has bought the one-time rule-set unlock. */
-export const ruleSetUnlockQuery = (userId: string) =>
-  queryOptions({
-    queryKey: ["rule-set-unlock", userId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("purchases")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("price_id", RULE_SET_UNLOCK_PRICE)
-        .limit(1);
-      fail(error);
-      return (data ?? []).length > 0;
-    },
-  });

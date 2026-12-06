@@ -43,6 +43,20 @@
       "when": 1796594820110,
       "tag": "0005_public_rule_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796594910814,
+      "tag": "0006_public_game_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796594981445,
+      "tag": "0007_free_private_games",
+      "breakpoints": true
     }
   ]
 }

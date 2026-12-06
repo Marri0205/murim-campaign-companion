@@ -152,9 +152,9 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
           </div>
 
           <label className="block text-sm">
-            Rule set
+            Game
             <select
-              aria-label="Rule set"
+              aria-label="Game"
               className="field mt-1"
               value={systemId}
               onChange={(e) => setSystemId(e.target.value)}
@@ -170,7 +170,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
 
           {system ? (
             <p className="rounded-md border border-border bg-background/50 p-3 text-sm text-muted-foreground">
-              {system.description || "A custom rule set."} Stats start at 10:{" "}
+              {system.description || "A custom game."} Stats start at 10:{" "}
               {system.stats.map((s) => s.label).join(", ")}.
             </p>
           ) : null}
@@ -264,7 +264,7 @@ function CharactersPage() {
       const s = all.find((x) => x.is_builtin && x.theme === g.theme);
       return s ? [{ theme: g.theme as string, label: g.label as string, tagline: g.tagline as string, systemId: s.id }] : [];
     }),
-    ...(custom[0] ? [{ theme: "custom", label: "Custom", tagline: "Rule sets made by you and your tables.", systemId: custom[0].id }] : []),
+    ...(custom[0] ? [{ theme: "custom", label: "Custom", tagline: "Games made by you and your tables.", systemId: custom[0].id }] : []),
   ];
   const active = tabs.find((t) => t.theme === game) ?? murim;
   useGameTheme(active.theme);
