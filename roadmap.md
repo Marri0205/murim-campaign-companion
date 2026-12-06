@@ -1,4 +1,8 @@
 # Roadmap
+- [ ] Correct website DNS without changing email sender — screenshot identifies dndplus.chickenkiller.com; exact records supplied, waits on user confirmation and FreeDNS edits
+- [x] Restrict profile and custom rule-set reads and verify the security findings are resolved
+- [x] Check the purchase price for the original domain — $11.87 first year and yearly renewal; no purchase made
+- [ ] Make admin codes single-use and immediately issue/email replacements; alert owner about unauthorized unpaid access — waits on verified email delivery and payment integration; existing code behavior unchanged
 - [x] Check publishing readiness — custom domain needs DNS corrections; review security scan findings before launch
 - [x] Shared campaign map: everyone views, players move their own character, Dungeon Master places NPCs and paints terrain
 - [x] AI helper for the Dungeon Master: generate maps/layouts and NPCs with their own thoughts

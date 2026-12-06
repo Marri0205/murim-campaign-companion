@@ -17,6 +17,10 @@ export const Route = createFileRoute("/_authenticated/systems")({
     meta: [
       { title: "Rule sets — Murim: King of Assassins" },
       { name: "description", content: "Custom rule sets for your own style of game." },
+      { property: "og:title", content: "Rule sets — Murim: King of Assassins" },
+      { property: "og:description", content: "Custom rule sets for your own style of game." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

@@ -37,6 +37,10 @@ export const Route = createFileRoute("/_authenticated/characters/")({
     meta: [
       { title: "My characters — Murim: King of Assassins" },
       { name: "description", content: "Your saved characters." },
+      { property: "og:title", content: "My characters — Murim: King of Assassins" },
+      { property: "og:description", content: "Your saved characters." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

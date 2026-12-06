@@ -23,6 +23,10 @@ export const Route = createFileRoute("/_authenticated/dm/$id")({
     meta: [
       { title: "Dungeon Master dashboard — Murim: King of Assassins" },
       { name: "description", content: "Dungeon Master dashboard." },
+      { property: "og:title", content: "Dungeon Master dashboard — Murim: King of Assassins" },
+      { property: "og:description", content: "Dungeon Master dashboard." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

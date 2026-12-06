@@ -15,6 +15,13 @@
       "when": 1796588518948,
       "tag": "0001_map_npcs_systems_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796591237335,
+      "tag": "0002_scope_profiles_and_rule_sets",
+      "breakpoints": true
     }
   ]
 }

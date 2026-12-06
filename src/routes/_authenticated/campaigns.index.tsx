@@ -14,6 +14,10 @@ export const Route = createFileRoute("/_authenticated/campaigns/")({
     meta: [
       { title: "Campaigns — Murim: King of Assassins" },
       { name: "description", content: "Your campaign rooms." },
+      { property: "og:title", content: "Campaigns — Murim: King of Assassins" },
+      { property: "og:description", content: "Your campaign rooms." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

@@ -41,3 +41,4 @@ use the editor.
 - Rule-set creation is gated by the `game_systems` insert policy (`has_role(admin)` today); a paid unlock must extend that policy, not just the UI.
 - Custom rule sets change labels and stats through `rulesFor()` in `src/hooks/use-systems.ts`; screens read a character through it instead of Murim constants.
 - Map terrain is one string of tile characters defined in `src/lib/world.ts`; NPC details (`npcs`) are Dungeon-Master-only while `map_tokens` are visible to the party.
+- Profile and rule-set reads are scoped to owners and campaign relationships in RLS; `characters_guard_system_access` checks new rule-set assignments to prevent gaining private-rule access by attaching a guessed ID.

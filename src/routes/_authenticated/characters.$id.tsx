@@ -28,6 +28,10 @@ export const Route = createFileRoute("/_authenticated/characters/$id")({
     meta: [
       { title: "Character sheet — Murim: King of Assassins" },
       { name: "description", content: "Character sheet." },
+      { property: "og:title", content: "Character sheet — Murim: King of Assassins" },
+      { property: "og:description", content: "Character sheet." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

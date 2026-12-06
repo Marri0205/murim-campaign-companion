@@ -10,6 +10,10 @@ export const Route = createFileRoute("/reset-password")({
     meta: [
       { title: "Choose a new password — Murim: King of Assassins" },
       { name: "description", content: "Set a new password for your account." },
+      { property: "og:title", content: "Choose a new password — Murim: King of Assassins" },
+      { property: "og:description", content: "Set a new password for your account." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
