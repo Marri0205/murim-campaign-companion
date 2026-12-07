@@ -21,7 +21,7 @@ import { useCampaignRealtime, useDmPopups } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { campaignCharactersQuery, campaignQuery, membersQuery, updateCharacter, type Character } from "@/lib/data";
-import { clamp, type ItemKind } from "@/lib/game";
+import { ITEM_KINDS, clamp, type ItemKind } from "@/lib/game";
 import { gainUnit } from "@/lib/leveling";
 import { toRewards } from "@/lib/rewards";
 import { RewardsEditor } from "@/components/murim/rewards-editor";
@@ -55,7 +55,7 @@ function Rewards({ campaignId, party, theme }: { campaignId: string; party: Char
     const n = (key: string) => clamp(Number(f.get(key)), 0, 1_000_000_000);
     const target = String(f.get("target"));
     const itemName = String(f.get("item") ?? "").trim();
-    const kind = (["item", "equipment", "treasure", "weapon"] as const).find((k) => k === f.get("kind")) ?? ("item" satisfies ItemKind);
+    const kind = ITEM_KINDS.find((k) => k === f.get("kind")) ?? ("item" satisfies ItemKind);
     const targets = target === "all" ? party : party.filter((c) => c.id === target);
     if (targets.length === 0) return;
     try {
@@ -108,6 +108,8 @@ function Rewards({ campaignId, party, theme }: { campaignId: string; party: Char
           <option value="equipment">Equipment</option>
           <option value="treasure">{treasureLabel(theme)}</option>
           <option value="weapon">Weapon</option>
+          <option value="armor">Armor</option>
+          <option value="tool">Tool</option>
         </select>
       </label>
       <label className="text-xs uppercase tracking-wider text-muted-foreground">

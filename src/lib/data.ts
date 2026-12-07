@@ -456,6 +456,29 @@ export async function logRoll(roll: {
   fail(error);
 }
 
+export type ProgressClaim = Tables<"progress_claims">;
+/** A character's latest progress requests, for its player: waiting, approved, refused or gone back. */
+export const characterClaimsQuery = (characterId: string) =>
+  queryOptions({
+    queryKey: ["claims", "character", characterId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("progress_claims").select("*").eq("character_id", characterId).order("created_at", { ascending: false }).limit(8);
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+/** Everything still waiting for this Dungeon Master's approval, oldest first, across their campaigns. */
+export const dmClaimsQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["claims", "dm", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("progress_claims").select("*").eq("dm_id", userId).eq("status", "pending").gt("expires_at", new Date().toISOString()).order("created_at");
+      fail(error);
+      return data ?? [];
+    },
+  });
+
 export type Notice = Tables<"notifications">;
 /** Notices sent to the signed-in person, newest first. */
 export const noticesQuery = () =>

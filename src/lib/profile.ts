@@ -23,7 +23,7 @@ export type EffectKind = (typeof EFFECT_KINDS)[number]["key"];
 export type Injury = { id: string; name: string; note: string };
 export type Effect = { id: string; name: string; kind: EffectKind; note: string };
 export type DeathSaves = { successes: number; failures: number };
-export type Condition = { injuries: Injury[]; effects: Effect[]; dead: boolean; death_note: string; saves: DeathSaves };
+export type Condition = { injuries: Injury[]; effects: Effect[]; dead: boolean; death_note: string; saves: DeathSaves; /** Armor Class added for a while by a technique. */ tempAc: number };
 
 export const MAX_LIST = 40;
 const rec = (raw: unknown): Record<string, unknown> => (raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
@@ -59,6 +59,7 @@ export function toCondition(raw: unknown): Condition {
   return {
     injuries: rows(o["injuries"]).map(({ id, name, note }) => ({ id, name, note })),
     effects: rows(o["effects"]).map(({ id, name, note, kind }) => ({ id, name, note, kind: EFFECT_KINDS.find((k) => k.key === kind)?.key ?? "status" })),
+    tempAc: Math.min(99, Math.max(0, Math.floor(Number(o["tempAc"]) || 0))),
     dead: o["dead"] === true,
     death_note: str(o["death_note"], 300),
     saves: { successes: tally(rec(o["saves"])["successes"]), failures: tally(rec(o["saves"])["failures"]) },

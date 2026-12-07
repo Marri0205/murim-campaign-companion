@@ -3,6 +3,7 @@ import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/
 import { Bell, Bot, CircleHelp, Dices, LogOut, MessageCircle, Swords, Users, X } from "lucide-react";
 import { useEffect } from "react";
 
+import { ApprovalAlerts } from "@/components/murim/approvals";
 import { Seal } from "@/components/murim/brand";
 import { PaymentTestModeBanner } from "@/components/payment-test-banner";
 import { Button } from "@/components/ui/button";
@@ -143,6 +144,7 @@ function AuthenticatedLayout() {
             ))}
           </ul>
         ) : null}
+        <ApprovalAlerts userId={user.id} />
         <Outlet />
       </main>
       {/* Phones get a thumb-reach tab bar, like the D&D app; larger screens use the links in the header. */}

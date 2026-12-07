@@ -21,7 +21,8 @@ export function RewardsEditor({ value, unit, theme, onSave, submitLabel = "Save 
     const fights = Object.fromEntries(FIGHT_DIFFICULTIES.map((d) => [d.key, String(f.get(`fight-${d.key}`) ?? "").trim() === "" ? null : f.get(`fight-${d.key}`)]));
     const actions = Object.fromEntries(ACTION_KEYS.map((k) => [k, f.get(`action-${k}`)]));
     const list = deeds.map((_, i) => ({ label: f.get(`deed-label-${i}`), amount: f.get(`deed-amount-${i}`) }));
-    void onSave(toRewards({ fights, actions, deeds: list }));
+    const combat = { critFrom: f.get("crit-from"), critMastery: f.get("crit-mastery"), masteredDamage: f.get("mastered-damage") };
+    void onSave(toRewards({ fights, actions, deeds: list, combat }));
   };
 
   return (
@@ -73,6 +74,27 @@ export function RewardsEditor({ value, unit, theme, onSave, submitLabel = "Save 
             <Plus /> Add a deed
           </Button>
         ) : null}
+      </fieldset>
+      <fieldset>
+        <legend className="text-xs uppercase tracking-wider text-muted-foreground">Critical hits and mastery</legend>
+        <div className="mt-1 grid gap-2 sm:grid-cols-3">
+          <label className="block text-sm">
+            A critical is a natural roll of at least
+            <input name="crit-from" type="number" min={2} max={20} defaultValue={value.combat.critFrom} aria-label="Lowest natural roll that is a critical" className="field mt-1 tabular-nums" />
+          </label>
+          <label className="block text-sm">
+            Mastery gained on a critical (%)
+            <input name="crit-mastery" type="number" min={0} max={100} step="0.1" defaultValue={value.combat.critMastery} aria-label="Mastery gained on a critical" className="field mt-1 tabular-nums" />
+          </label>
+          <label className="block text-sm">
+            Extra damage once mastered
+            <input name="mastered-damage" type="number" min={0} max={1000} defaultValue={value.combat.masteredDamage} aria-label="Extra damage once mastered" className="field mt-1 tabular-nums" />
+          </label>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          The standard is a natural 20. A critical attack deals the most its damage dice could show, plus the roll. Whatever weapon, ability or skill was used gains the mastery above, and anything at 100%
+          mastery deals the extra damage on every hit.
+        </p>
       </fieldset>
       <Button type="submit">{submitLabel}</Button>
     </form>

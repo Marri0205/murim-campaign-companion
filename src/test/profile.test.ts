@@ -6,7 +6,7 @@ import { RACES } from "@/lib/races";
 
 describe("character condition", () => {
   it("starts with no injuries, no effects and alive", () => {
-    expect(toCondition({})).toEqual({ injuries: [], effects: [], dead: false, death_note: "", saves: { successes: 0, failures: 0 } });
+    expect(toCondition({})).toEqual({ injuries: [], effects: [], dead: false, death_note: "", saves: { successes: 0, failures: 0 }, tempAc: 0 });
     expect(toBio(null).titles).toEqual([]);
   });
 

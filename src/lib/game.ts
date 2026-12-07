@@ -35,8 +35,17 @@ export type AttributeKey = (typeof ATTRIBUTES)[number]["key"];
 
 export type Technique = { id: string; name: string; description: string; kiCost: number; damage: string; /** The Devil Fruit that granted this move, if any. */ fruit?: string };
 export type Shadow = { id: string; name: string; rank: string; power: number; kiCost: number; summoned: boolean };
-export type ItemKind = "item" | "equipment" | "treasure" | "weapon";
-export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string; /** Pounds per unit. */ weight?: number; /** Damage dice of a weapon, e.g. "1d8+2". */ damage?: string };
+export const ITEM_KINDS = ["item", "equipment", "treasure", "weapon", "armor", "tool"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+/** The most one piece of armor can add to Armor Class. */
+export const MAX_ITEM_AC = 30;
+export const MAX_TEMP_AC = 99;
+export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string; /** Pounds per unit. */ weight?: number; /** Damage dice of a weapon, e.g. "1d8+2". */ damage?: string; /** What a piece of armor adds to Armor Class while equipped. */ ac?: number };
+
+/** What the armor being worn adds to Armor Class: every equipped piece counts. */
+export function armorBonus(inventory: readonly Item[]) {
+  return inventory.reduce((sum, i) => sum + (i.kind === "armor" && i.equipped ? clamp(Math.floor(Number(i.ac) || 0), 0, MAX_ITEM_AC) : 0), 0);
+}
 export type Bond = { id: string; name: string; role: string; affinity: number };
 export type FactionRep = { id: string; name: string; reputation: number };
 
@@ -184,9 +193,11 @@ export function spendKi(ki: number, cost: number): { ok: boolean; ki: number } {
 }
 
 export type RollMode = "normal" | "advantage" | "disadvantage";
-export type RollSpec = { count: number; sides: number; modifier: number; mode?: RollMode };
+export type RollSpec = { count: number; sides: number; modifier: number; mode?: RollMode; /** Lowest natural d20 that counts as a critical; 20 unless the Dungeon Master changed it. */ critFrom?: number };
 export type RollResult = {
   rolls: number[];
+  /** What the dice showed before any modifier (the kept die with advantage or disadvantage). */
+  natural: number;
   total: number;
   crit: boolean;
   fumble: boolean;
@@ -218,12 +229,39 @@ export function rollDice(spec: RollSpec, rng: () => number = Math.random): RollR
   const modeText = mode === "normal" ? "" : mode === "advantage" ? " (advantage)" : " (disadvantage)";
   return {
     rolls,
+    natural: sum,
     total: sum + modifier,
-    crit: single20 && sum === 20,
+    crit: single20 && sum >= clamp(Math.floor(spec.critFrom ?? 20) || 20, 2, 20),
     fumble: single20 && sum === 1,
     expression: `${count}d${sides}${modText}${modeText}`,
     detail: `[${rolls.join(", ")}]${modText ? ` ${modText}` : ""}`,
   };
+}
+
+export type AttackResult = {
+  hit: RollResult;
+  /** The attack roll was a critical (a natural 20, or whatever the Dungeon Master set). */
+  critical: boolean;
+  /** The damage dice as rolled; null when the attack has no damage dice. */
+  rolled: RollResult | null;
+  /** Damage dealt: the roll, plus the most the dice could show on a critical, plus the mastered bonus. */
+  damage: number | null;
+  /** How the damage came about, in words. */
+  detail: string;
+};
+
+/**
+ * One attack: a d20 to hit, then damage. A critical deals the highest the damage dice could have shown at once,
+ * plus the roll itself. `bonus` is the little extra a fully mastered weapon or ability deals.
+ */
+export function resolveAttack(opts: { toHit: RollSpec; damage: RollSpec | null; critFrom?: number; bonus?: number }, rng: () => number = Math.random): AttackResult {
+  const hit = rollDice({ ...opts.toHit, count: 1, sides: 20, critFrom: opts.critFrom ?? 20 }, rng);
+  const bonus = Math.max(0, Math.round(opts.bonus ?? 0));
+  if (!opts.damage) return { hit, critical: hit.crit, rolled: null, damage: null, detail: "" };
+  const rolled = rollDice({ ...opts.damage, mode: "normal" }, rng);
+  const most = hit.crit ? clamp(opts.damage.count, 1, 100) * clamp(opts.damage.sides, 2, 1000) : 0;
+  const parts = [hit.crit ? `critical: ${most} (the most the dice could show) +` : "", `${rolled.expression} ${rolled.detail}`, bonus ? `+${bonus} mastered` : ""];
+  return { hit, critical: hit.crit, rolled, damage: Math.max(0, rolled.total + most + bonus), detail: parts.filter(Boolean).join(" ") };
 }
 
 /** Parse "2d6+3" style damage. Returns null when the text is not a dice expression. */

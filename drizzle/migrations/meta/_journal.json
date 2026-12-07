@@ -225,6 +225,13 @@
       "when": 1796609733466,
       "tag": "0031_growth_per_campaign",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796610722542,
+      "tag": "0032_progress_claims_and_combat_standards",
+      "breakpoints": true
     }
   ]
 }

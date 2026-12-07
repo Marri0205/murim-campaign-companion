@@ -3,7 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
-import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
+import { DiceRoller, attackToast, useAttack } from "@/components/murim/dice-roller";
 import { FightingTab, PowerStrip } from "@/components/murim/fight-panels";
 import { ClassEditor, MasteryGroup, SpellHeader, TrainedList, TrainingTab } from "@/components/murim/growth-panels";
 import { BiographyTab, HealthTab, PersonalPanel, Portrait } from "@/components/murim/profile-panels";
@@ -20,7 +20,7 @@ import { useCharacterUpdate } from "@/hooks/use-character-update";
 import { useRewards } from "@/hooks/use-rewards";
 import { rulesFor, themeOf, useSystems, type SheetRules } from "@/hooks/use-systems";
 import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
-import { HAKI_TYPES, VEHICLE_SPEED, altModeName, combatNumbers, toPirateTraits, type PirateTraits } from "@/lib/power";
+import { HAKI_TYPES, VEHICLE_SPEED, allowsTempAc, altModeName, combatNumbers, roleScore, spellNumbers, toPirateTraits, type PirateTraits } from "@/lib/power";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
   MAX_HP_CAP,
@@ -377,8 +377,12 @@ function CombatPanel({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const n = combatNumbers(rules.stats, rules.power.level, isBot && c.alt_mode);
   const mode = altModeName(c.traits);
   const traits = c.traits && typeof c.traits === "object" && !Array.isArray(c.traits) ? c.traits : {};
+  const cond = toCondition(c.condition);
+  const worn = armorBonus(c.inventory);
+  const tempOpen = allowsTempAc(themeOf(rules));
+  const temp = tempOpen ? cond.tempAc : 0;
   const cells: [string, string][] = [
-    ["Armor Class", String(n.armorClass)],
+    ["Armor Class", String(n.armorClass + worn + temp)],
     ["Initiative", formatMod(n.initiative)],
     ["Hit dice", `${n.hitDice}${n.hitDieBonus === 0 ? "" : ` ${formatMod(n.hitDieBonus)} each`}`],
     ["Speed", `${n.speed} ft`],
@@ -393,6 +397,23 @@ function CombatPanel({ c, save, canEdit, canEditCore, rules }: TabProps) {
           </div>
         ))}
       </div>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2" data-testid="ac-parts">
+        <p className="min-w-0 text-sm text-muted-foreground">
+          Armor Class: {n.armorClass} from the modifiers, <span className="text-foreground">{formatMod(worn)}</span> from equipped armor
+          {tempOpen ? <>, <span className="text-foreground">{formatMod(temp)}</span> temporary</> : null}. Armor is put on in the Weapons &amp; armor tab.
+        </p>
+        {tempOpen ? (
+          <label className="text-xs uppercase tracking-wider text-muted-foreground">
+            Temporary AC
+            {canEdit ? (
+              <NumField label="Temporary Armor Class" value={cond.tempAc} min={0} max={MAX_TEMP_AC} onCommit={(v) => void save({ condition: { ...cond, tempAc: v } })} className="mt-1 w-24" />
+            ) : (
+              <span className="mt-1 block font-display text-xl normal-case tracking-normal text-gold tabular-nums">{cond.tempAc}</span>
+            )}
+          </label>
+        ) : null}
+      </div>
+      {tempOpen ? <p className="mt-1 text-xs text-muted-foreground">A {rules.words.one} can raise Armor Class for a while: put the amount here while it lasts and set it back to 0 when it ends.</p> : null}
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <p className="min-w-0 text-sm text-muted-foreground">
           {rules.hpLabel} from the modifiers at this level: <span className="text-foreground">{n.maxHp.toLocaleString("en-US")}</span>
@@ -644,7 +665,8 @@ function AddForm({ children, onAdd, label }: { children: ReactNode; onAdd: (form
 function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId: string }) {
   const energy = rules.energyLabel;
   const rewards = useRewards(c);
-  const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
+  const attack = useAttack({ userId, campaignId: c.campaign_id, roller: c.name });
+  const load = encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight);
 
   const use = async (t: Technique) => {
     const spent = spendKi(c.ki, t.kiCost);
@@ -652,14 +674,17 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
       toast.error(`Not enough ${energy} for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
       return;
     }
-    await save({ ki: spent.ki, growth: logGain(touchMastery(toGrowth(c.growth), t.name, 0.5, rewards.actions.technique, newId), `Used ${t.name}`, rewards.actions.technique, gainUnit(themeOf(rules)), new Date().toISOString()) });
+    const g = toGrowth(c.growth);
     const dice = parseDice(t.damage);
-    if (dice) {
-      const r = await roll(dice, t.name);
-      toast.success(`${t.name}: ${r.total} damage`, { description: `${r.expression} ${r.detail} · ${t.kiCost} ${energy} spent` });
-    } else {
-      toast.success(`${t.name} unleashed`, { description: `${t.kiCost} ${energy} spent` });
-    }
+    // Something fully mastered hits a little harder; a critical boosts the mastery of what was used.
+    const mastered = (g.masteries.find((m) => m.name.toLowerCase() === t.name.trim().toLowerCase())?.percent ?? 0) >= 100;
+    const a = dice
+      ? await attack(t.name, { toHit: { count: 1, sides: 20, modifier: spellNumbers(rules.stats, rules.power.proficiency).attack + load.penalty }, damage: dice, critFrom: rewards.combat.critFrom, bonus: mastered ? rewards.combat.masteredDamage : 0 })
+      : null;
+    const boost = a?.critical ? rewards.combat.critMastery : 0;
+    await save({ ki: spent.ki, growth: logGain(touchMastery(g, t.name, 0.5 + boost, rewards.actions.technique, newId), `Used ${t.name}`, rewards.actions.technique, gainUnit(themeOf(rules)), new Date().toISOString()) });
+    if (a) attackToast(t.name, a, boost);
+    else toast.success(`${t.name} unleashed`, { description: `${t.kiCost} ${energy} spent` });
   };
 
   return (
@@ -720,7 +745,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const theme = themeOf(rules);
   const rewards = useRewards(c);
   const treasure = treasureLabel(theme);
-  const kindLabel: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: `${treasure}s`, weapon: "Weapons" };
+  const kindLabel: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: `${treasure}s`, weapon: "Weapons", armor: "Armor", tool: "Tools" };
   const weight = carriedWeight(c.inventory);
   const strength = rules.system ? 10 : c.strength;
   const bodyWeight = Number(c.body_weight);
@@ -905,25 +930,91 @@ function StandingRow({
   );
 }
 
+/** Armor (worn pieces add to Armor Class) or tools the character carries, listed under the Weapons & armor tab. */
+function GearPanel({ c, save, canEdit, kind }: Pick<TabProps, "c" | "save" | "canEdit"> & { kind: "armor" | "tool" }) {
+  const isArmor = kind === "armor";
+  const items = c.inventory.filter((i) => i.kind === kind);
+  const word = isArmor ? "armor" : "tool";
+  return (
+    <Panel title={isArmor ? "Armor" : "Tools"} hanzi={isArmor ? "甲" : "具"} action={isArmor ? <span className="text-sm tabular-nums text-gold">{formatMod(armorBonus(c.inventory))} AC worn</span> : undefined}>
+      {items.length === 0 ? <EmptyNote>{isArmor ? "No armor yet." : "No tools yet."}</EmptyNote> : null}
+      <ul className="space-y-2" data-testid={`gear-${kind}`}>
+        {items.map((i) => (
+          <li key={i.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background/50 p-3">
+            <div className="min-w-0">
+              <p className="truncate">
+                {i.name}
+                {isArmor ? <span className="ml-2 text-sm tabular-nums text-gold">{formatMod(Number(i.ac) || 0)} AC</span> : null}
+                {i.equipped ? <span className="ml-2 rounded-sm bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">{isArmor ? "Worn" : "In hand"}</span> : null}
+              </p>
+              <p className="truncate text-xs text-muted-foreground tabular-nums">
+                {i.weight ? `${i.weight} lb` : "No weight"}
+                {i.description ? ` · ${i.description}` : ""}
+              </p>
+            </div>
+            {canEdit ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <Button variant="outline" aria-label={`${i.equipped ? "Take off" : "Equip"} ${i.name}`} onClick={() => void save({ inventory: c.inventory.map((x) => (x.id === i.id ? { ...x, equipped: !x.equipped } : x)) })}>
+                  {i.equipped ? "Take off" : "Equip"}
+                </Button>
+                <Button size="icon" variant="ghost" aria-label={`Discard ${i.name}`} onClick={() => void save({ inventory: c.inventory.filter((x) => x.id !== i.id) })}>
+                  <Trash2 />
+                </Button>
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+      {canEdit ? (
+        <div className="mt-4 border-t border-border pt-4">
+          <AddForm
+            label={`Add ${word}`}
+            onAdd={(f) => {
+              const name = text(f, "name");
+              if (!name) return;
+              void save({
+                inventory: [
+                  ...c.inventory,
+                  { id: newId(), name, kind, qty: 1, equipped: false, description: text(f, "description"), weight: Math.min(2000, Math.max(0, num(f, "weight"))), ...(isArmor ? { ac: clamp(Math.floor(num(f, "ac")), 0, MAX_ITEM_AC) } : {}) },
+                ],
+              });
+            }}
+          >
+            <input name="name" required maxLength={60} aria-label={`Name of the ${word}`} placeholder={isArmor ? "Armor, e.g. Chain shirt" : "Tool, e.g. Smith's hammer"} className="field" />
+            {isArmor ? <input name="ac" type="number" min={0} max={MAX_ITEM_AC} defaultValue={1} aria-label="Armor Class it adds" placeholder="AC it adds" className="field" /> : null}
+            <input name="weight" type="number" min={0} max={2000} step="0.1" aria-label={`Weight of the ${word} in pounds`} placeholder="Weight (lb)" className="field" />
+            <input name="description" maxLength={200} aria-label={`Description of the ${word}`} placeholder="Description" className="field" />
+          </AddForm>
+        </div>
+      ) : null}
+      <p className="mt-3 text-xs text-muted-foreground">
+        {isArmor
+          ? "Every piece of armor that is equipped adds its amount to Armor Class, shown on the Core tab. Its weight counts toward what the character carries."
+          : "Tools the character carries and works with. Their weight counts toward what the character carries."}
+      </p>
+    </Panel>
+  );
+}
+
 /** Weapons carried (with their damage and how well they are mastered) and the weapons the character has trained with. */
 function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: string }) {
   const rewards = useRewards(c);
-  const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
+  const attack = useAttack({ userId, campaignId: c.campaign_id, roller: c.name });
+  const load = encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight);
   const g = toGrowth(c.growth);
   const unit = gainUnit(themeOf(rules));
   const weapons = c.inventory.filter((i) => i.kind === "weapon");
   const masteryOf = (name: string) => g.masteries.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())?.percent ?? 0;
 
   const strike = async (w: Item) => {
-    // Using a weapon builds its mastery, as using an ability does.
-    await save({ growth: touchMastery(g, w.name, 0.5, 0, newId, "", 0, "weapon") });
-    const dice = parseDice(w.damage ?? "");
-    if (!dice) {
-      toast.success(`${w.name} used`, { description: "No damage dice set for this weapon." });
-      return;
-    }
-    const r = await roll(dice, w.name);
-    toast.success(`${w.name}: ${r.total} damage`, { description: `${r.expression} ${r.detail}` });
+    // The attack uses the better of the Strength-like and Dexterity-like stats, with proficiency and the load carried.
+    const swing = (["strength", "dexterity"] as const).map((role) => checkSpec({ score: roleScore(rules.stats, role), statKey: role, proficiency: rules.power.proficiency, mode: "normal", load }));
+    const toHit = swing.reduce((best, s) => (s.modifier > best.modifier ? s : best));
+    const a = await attack(w.name, { toHit, damage: parseDice(w.damage ?? ""), critFrom: rewards.combat.critFrom, bonus: masteryOf(w.name) >= 100 ? rewards.combat.masteredDamage : 0 });
+    // Using a weapon builds its mastery, as using an ability does; a critical boosts it greatly.
+    const boost = a.critical ? rewards.combat.critMastery : 0;
+    await save({ growth: touchMastery(g, w.name, 0.5 + boost, 0, newId, "", 0, "weapon") });
+    attackToast(w.name, a, boost);
   };
 
   const equip = (w: Item) =>
@@ -993,8 +1084,9 @@ function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: st
           </div>
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          Equipping a weapon for the first time or striking with it builds its mastery, and its weight counts toward what the character carries. Practise with a weapon in the Training tab to master it
-          faster.
+          Striking rolls a d20 to hit, then the damage. A natural {rewards.combat.critFrom}{rewards.combat.critFrom < 20 ? " or more" : ""} is a critical: it deals the most the damage dice could show plus the roll, and
+          gives the weapon a big boost in mastery (+{rewards.combat.critMastery}%). A weapon at 100% mastery deals +{rewards.combat.masteredDamage} damage on every hit. Equipping a weapon for the first time or striking with it
+          builds its mastery, and its weight counts toward what the character carries.
         </p>
       </Panel>
       <Panel title="Mastery of weapons, armor and fighting styles" hanzi="精">
@@ -1008,9 +1100,15 @@ function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: st
           belong to this game; anything else that fits its world can be typed. Mastery gets harder at every 25% reached.
         </p>
       </Panel>
-      <Panel title="Weapon training" hanzi="習">
-        <TrainedList kind="weapons" label="Weapons trained with" g={g} write={(growth) => save({ growth })} canEdit={canEdit} />
-        <p className="mt-3 text-xs text-muted-foreground">The kinds of weapon this character has trained long enough to use properly. Nothing is known at the start.</p>
+      <GearPanel c={c} save={save} canEdit={canEdit} kind="armor" />
+      <GearPanel c={c} save={save} canEdit={canEdit} kind="tool" />
+      <Panel title="Trained with" hanzi="習">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <TrainedList kind="weapons" label="Weapons" g={g} write={(growth) => save({ growth })} canEdit={canEdit} />
+          <TrainedList kind="armor" label="Armor" g={g} write={(growth) => save({ growth })} canEdit={canEdit} />
+          <TrainedList kind="tools" label="Tools" g={g} write={(growth) => save({ growth })} canEdit={canEdit} />
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">The kinds of weapon, armor and tool this character has trained long enough to use properly. Nothing is known at the start.</p>
       </Panel>
     </div>
   );
@@ -1102,6 +1200,14 @@ export function CharacterSheet({
   // A dead character is frozen for its player; the Dungeon Master (or the owner outside a campaign) can still change it.
   const canEdit = mayEdit && !frozenByDeath(c.condition, canEditCore);
   const props: TabProps = { c, save, canEdit, canEditCore, rules };
+  const rewards = useRewards(c);
+  /** A critical on a skill check gives that skill a big boost in mastery. */
+  const critSkill = (skill: string) => {
+    const boost = rewards.combat.critMastery;
+    if (boost <= 0) return;
+    void save({ growth: touchMastery(toGrowth(c.growth), skill, boost, 0, newId, "", 0, "skill") });
+    toast.success(`Critical! ${skill} mastery boosted (+${boost}%)`);
+  };
 
   return (
     <div className="space-y-4">
@@ -1144,7 +1250,7 @@ export function CharacterSheet({
           <TabsTrigger value="biography">Biography</TabsTrigger>
           <TabsTrigger value="health">Health</TabsTrigger>
           <TabsTrigger value="techniques">{rules.words.tab}</TabsTrigger>
-          <TabsTrigger value="weapons">Weapons</TabsTrigger>
+          <TabsTrigger value="weapons">Weapons &amp; armor</TabsTrigger>
           <TabsTrigger value="training">Training</TabsTrigger>
           <TabsTrigger value="fighting">Fighting</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
@@ -1189,6 +1295,8 @@ export function CharacterSheet({
               load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight)}
               characterId={c.owner_id === userId ? c.id : undefined}
               trained={proficiencyLevels(rules.stats, c.proficiencies)}
+              critFrom={rewards.combat.critFrom}
+              onCritical={canEdit && c.owner_id === userId ? critSkill : undefined}
             />
           </Panel>
         </TabsContent>

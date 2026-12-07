@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Character, CharacterPatch } from "@/lib/data";
 import { addExp, logGain, toGrowth, type Gain } from "@/lib/growth";
 import { FIGHT_DIFFICULTIES, fightGain, gainUnit, levelPlan } from "@/lib/leveling";
-import { awardProgress, recordFight } from "@/lib/leveling.functions";
+import { announceReady, awardProgress, recordFight } from "@/lib/leveling.functions";
 import { roleScore } from "@/lib/power";
 import { MAX_AWARD, type FightDifficulty, type Rewards } from "@/lib/rewards";
 
@@ -34,6 +34,14 @@ export function progressLine(c: Character, rules: SheetRules) {
 export function PowerStrip({ c, rules }: Pick<Props, "c" | "rules">) {
   const plan = planFor(c, rules);
   const last = toGrowth(c.growth).log[0];
+  // Inside a campaign the Dungeon Master is told the moment training or play carries the character far enough.
+  const announce = useServerFn(announceReady);
+  const was = useRef({ id: c.id, ready: plan.ready });
+  useEffect(() => {
+    const before = was.current;
+    was.current = { id: c.id, ready: plan.ready };
+    if (c.campaign_id && plan.ready && before.id === c.id && !before.ready) void announce({ data: { characterId: c.id } }).catch(() => undefined);
+  }, [announce, c.id, c.campaign_id, plan.ready]);
   return (
     <section className="panel p-3.5 sm:p-4" aria-label="Overall power" data-testid="power-strip">
       <p className="text-xs uppercase tracking-wider text-muted-foreground">{rules.power.title}</p>
@@ -43,7 +51,7 @@ export function PowerStrip({ c, rules }: Pick<Props, "c" | "rules">) {
           <Meter label={`${plan.unit} toward ${plan.next}`} tone="gold" value={Math.min(plan.have, plan.cost)} max={plan.cost} />
           <p className="mt-1 text-xs tabular-nums text-muted-foreground" data-testid="power-progress">
             {fmt(plan.have)} / {fmt(plan.cost)} {plan.unit} for <span className="text-foreground">{plan.next}</span>
-            {plan.ready ? " · ready: take the step in Training" : ""}
+            {plan.ready ? (c.campaign_id ? " · enough reached: your Dungeon Master decides when the step is taken" : " · ready: take the step in Training") : ""}
           </p>
         </div>
       ) : null}
@@ -70,8 +78,6 @@ export function FightingTab({ c, canEdit, canEditCore, rules, save }: Props) {
   const who = c.campaign_id ? "The Dungeon Master" : "You";
   /** Amounts of their own are the Dungeon Master's to give; a player alone uses the standards. */
   const isDm = c.campaign_id !== null && canEditCore;
-  /** The Dungeon Master always; a player alone only once, at the start. */
-  const canSetAmounts = c.campaign_id ? canEditCore : canEditCore && !g.rewardsLocked;
 
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
@@ -113,21 +119,6 @@ export function FightingTab({ c, canEdit, canEditCore, rules, save }: Props) {
       toast.success(`Fight: +${fmt(amount)} ${unit}`);
       return null;
     });
-  };
-
-  const saveRewards = async (next: Rewards) => {
-    if (c.campaign_id) {
-      const { error } = await supabase.from("campaigns").update({ rewards: next }).eq("id", c.campaign_id);
-      if (error) {
-        toast.error("The amounts could not be saved.");
-        return;
-      }
-      await queryClient.invalidateQueries({ queryKey: ["campaign", c.campaign_id] });
-    } else {
-      // Outside a campaign the standards are set once: from here on the database refuses any change to them.
-      await save({ growth: { ...g, rewards: next, rewardsLocked: true } });
-    }
-    toast.success("Amounts saved.");
   };
 
   const custom = (e: FormEvent<HTMLFormElement>) => {
@@ -181,7 +172,7 @@ export function FightingTab({ c, canEdit, canEditCore, rules, save }: Props) {
           {c.campaign_id
             ? "; ending combat in the campaign records it for everyone who fought, and the Dungeon Master can give an amount of their own when a fight goes above and beyond"
             : "; in solo play the AI Dungeon Master decides what is gained"}
-          . A fight only adds toward the next step: the level never rises by itself.
+          . A fight only adds toward the next step: the level never rises by itself{c.campaign_id ? ", and the Dungeon Master decides when it does" : ""}.
         </p>
       </Panel>
 
@@ -224,7 +215,58 @@ export function FightingTab({ c, canEdit, canEditCore, rules, save }: Props) {
         ) : null}
       </Panel>
 
-      {canSetAmounts ? (
+      <AmountsPanel c={c} canEditCore={canEditCore} rules={rules} save={save} />
+
+      <Panel title="What was gained" hanzi="錄" className="lg:col-span-2">
+        {g.log.length === 0 ? (
+          <EmptyNote>Nothing gained yet. Fights, training, exploring and other deeds show up here.</EmptyNote>
+        ) : (
+          <ul className="divide-y divide-border" data-testid="gains">
+            {g.log.map((e, i) => (
+              <li key={`${e.at}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate">{e.what}</p>
+                  {e.at ? <p className="text-xs text-muted-foreground">{e.at.slice(0, 10)}</p> : null}
+                </div>
+                <span className="shrink-0 tabular-nums text-gold">{gainLine(e)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">The last 30 gains are kept.</p>
+      </Panel>
+    </div>
+  );
+}
+
+/**
+ * The basic amounts of a campaign (its Dungeon Master only) or the once-set standards of a lone character: what
+ * every fight, action and deed gives, and how critical hits and mastery work. Shown in the Fighting and Training tabs.
+ */
+export function AmountsPanel({ c, canEditCore, rules, save }: Pick<Props, "c" | "canEditCore" | "rules" | "save">) {
+  const queryClient = useQueryClient();
+  const theme = themeOf(rules);
+  const unit = gainUnit(theme);
+  const g = toGrowth(c.growth);
+  const rewards = useRewards(c);
+  /** The Dungeon Master always; a player alone only once, at the start. */
+  const canSetAmounts = c.campaign_id ? canEditCore : canEditCore && !g.rewardsLocked;
+  const saveRewards = async (next: Rewards) => {
+    if (c.campaign_id) {
+      const { error } = await supabase.from("campaigns").update({ rewards: next }).eq("id", c.campaign_id);
+      if (error) {
+        toast.error("The amounts could not be saved.");
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["campaign", c.campaign_id] });
+    } else {
+      // Outside a campaign the standards are set once: from here on the database refuses any change to them.
+      await save({ growth: { ...g, rewards: next, rewardsLocked: true } });
+    }
+    toast.success("Amounts saved.");
+  };
+
+  return canSetAmounts ? (
         <Panel title={c.campaign_id ? "Basic amounts" : "Standards"} hanzi="定" className="lg:col-span-2">
           <p className="mb-3 text-sm text-muted-foreground">
             {c.campaign_id
@@ -249,26 +291,5 @@ export function FightingTab({ c, canEdit, canEditCore, rules, save }: Props) {
             deeds give the amounts shown above.
           </p>
         </Panel>
-      ) : null}
-
-      <Panel title="What was gained" hanzi="錄" className="lg:col-span-2">
-        {g.log.length === 0 ? (
-          <EmptyNote>Nothing gained yet. Fights, training, exploring and other deeds show up here.</EmptyNote>
-        ) : (
-          <ul className="divide-y divide-border" data-testid="gains">
-            {g.log.map((e, i) => (
-              <li key={`${e.at}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate">{e.what}</p>
-                  {e.at ? <p className="text-xs text-muted-foreground">{e.at.slice(0, 10)}</p> : null}
-                </div>
-                <span className="shrink-0 tabular-nums text-gold">{gainLine(e)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 text-xs text-muted-foreground">The last 30 gains are kept.</p>
-      </Panel>
-    </div>
-  );
+      ) : null;
 }

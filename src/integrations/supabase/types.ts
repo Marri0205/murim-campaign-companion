@@ -1047,6 +1047,70 @@ export type Database = {
         }
         Relationships: []
       }
+      progress_claims: {
+        Row: {
+          amount: number
+          campaign_id: string
+          character_id: string
+          character_name: string
+          created_at: string
+          dm_id: string
+          expires_at: string
+          id: string
+          resolved_at: string | null
+          status: string
+          unit: string
+          user_id: string
+          what: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          campaign_id: string
+          character_id: string
+          character_name?: string
+          created_at?: string
+          dm_id: string
+          expires_at?: string
+          id?: string
+          resolved_at?: string | null
+          status?: string
+          unit?: string
+          user_id: string
+          what: string
+        }
+        Update: {
+          amount?: number
+          campaign_id?: string
+          character_id?: string
+          character_name?: string
+          created_at?: string
+          dm_id?: string
+          expires_at?: string
+          id?: string
+          resolved_at?: string | null
+          status?: string
+          unit?: string
+          user_id?: string
+          what?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "progress_claims_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "progress_claims_character_id_fkey"
+            columns: ["character_id"]
+            isOneToOne: false
+            referencedRelation: "characters"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       purchases: {
         Row: {
           created_at: string

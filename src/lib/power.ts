@@ -184,6 +184,10 @@ export function combatNumbers(stats: readonly { label: string; value: number }[]
   };
 }
 
+/** Only in these games can a technique raise Armor Class for a while. */
+export const TEMP_AC_GAMES: readonly string[] = ["murim", "dragonball", "onepiece"];
+export const allowsTempAc = (theme: string | null | undefined) => TEMP_AC_GAMES.includes(theme ?? "murim");
+
 /** A Transformer's alternate mode, named by the Dungeon Master (for example "Sports car"). */
 export function altModeName(raw: unknown) {
   const v = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>)["alt_mode_name"] : "";

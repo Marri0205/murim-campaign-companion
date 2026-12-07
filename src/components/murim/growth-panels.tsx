@@ -1,14 +1,17 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Trash2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { ClaimBox, useNow } from "@/components/murim/approvals";
 import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
+import { AmountsPanel } from "@/components/murim/fight-panels";
 import { Button } from "@/components/ui/button";
 import { useRewards } from "@/hooks/use-rewards";
 import { themeOf, type SheetRules } from "@/hooks/use-systems";
-import type { Character, CharacterPatch } from "@/lib/data";
+import { waitingTotal } from "@/lib/claims";
+import { characterClaimsQuery, type Character, type CharacterPatch } from "@/lib/data";
 import {
   ALIGNMENTS,
   MARTIAL_PATHS,
@@ -142,6 +145,11 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
   const isDm = c.campaign_id !== null && canEditCore;
   const plan = levelPlan(theme, c, Math.floor((roleScore(rules.stats, "constitution") - 10) / 2));
   const verb = plan.title === "Cultivation" ? "Break through" : "Level up";
+  // What the player added that still waits for the Dungeon Master: it counts on the sheet until it is answered or its hour runs out.
+  const now = useNow();
+  const claims = useQuery({ ...characterClaimsQuery(c.id), enabled: c.campaign_id !== null, refetchInterval: 30_000 });
+  const waiting = c.campaign_id ? waitingTotal(claims.data ?? [], now) : 0;
+  const shown = plan.have + waiting;
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: ["character", c.id] }),
@@ -195,21 +203,24 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
       {plan.next ? (
         <>
           <div className="mt-3">
-            <Meter label={`${plan.unit} toward ${plan.next}`} tone="gold" value={Math.min(plan.have, plan.cost)} max={plan.cost} />
+            <Meter label={`${plan.unit} toward ${plan.next}`} tone="gold" value={Math.min(shown, plan.cost)} max={plan.cost} />
           </div>
           <p className="mt-2 text-sm tabular-nums text-muted-foreground" data-testid="level-cost">
-            {plan.have.toLocaleString("en-US")} / {plan.cost.toLocaleString("en-US")} {plan.unit} needed for <span className="text-foreground">{plan.next}</span>
+            {shown.toLocaleString("en-US")} / {plan.cost.toLocaleString("en-US")} {plan.unit} needed for <span className="text-foreground">{plan.next}</span>
             {plan.custom ? " (set by the Dungeon Master)" : ""}
+            {waiting > 0 ? <span className="text-gold" data-testid="level-waiting"> · {waiting.toLocaleString("en-US")} of it waits for the Dungeon Master's approval</span> : null}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {canEdit ? (
+            {canEditCore ? (
               <Button disabled={!plan.ready || busy} onClick={() => void go()}>
                 {verb}
               </Button>
+            ) : plan.ready ? (
+              <p className="text-sm text-gold" data-testid="level-ready">Enough reached for {plan.next}. Your Dungeon Master has been told and decides when the step is taken.</p>
             ) : null}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""} The level never rises by itself: the player or the Dungeon Master takes the step.
+            {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""} The level never rises by itself: {c.campaign_id ? "inside a campaign the Dungeon Master takes the step, and is told as soon as enough is reached." : "you take the step."}
             {" "}Fights and other rewards are recorded in the Fighting tab.
           </p>
           <div className="mt-4 border-t border-border pt-3" data-testid="level-add">
@@ -237,10 +248,10 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
                   </p>
                 )}
               </>
+            ) : canEdit ? (
+              <ClaimBox c={c} unit={plan.unit} />
             ) : (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Inside a campaign the Dungeon Master adds {plan.unit} here. Your own training below adds a little every session, and fights add more.
-              </p>
+              <p className="mt-1 text-sm text-muted-foreground">The player or the Dungeon Master adds {plan.unit} here.</p>
             )}
           </div>
           {canEditCore ? (
@@ -397,15 +408,19 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
         </ul>
       </Panel>
 
+      <div className="lg:col-span-2">
+        <AmountsPanel c={c} canEditCore={canEditCore && canEdit} rules={rules} save={save} />
+      </div>
+
       <Panel title="Learned through training" hanzi="習" className="lg:col-span-2">
-        <div className="grid gap-4 sm:grid-cols-3">
-          {TRAINING_KINDS.filter((k) => k.key !== "weapons").map((k) => (
+        <div className="grid gap-4">
+          {TRAINING_KINDS.filter((k) => k.key === "languages").map((k) => (
             <TrainedList key={k.key} kind={k.key} label={k.label} g={g} write={write} canEdit={canEdit} />
           ))}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          The armor, tools and languages this character has trained long enough to use properly. Nothing is known at the start: add each one once training, fighting or exploring has taught it. Weapons the
-          character has trained with are in the Weapons tab.
+          The languages this character has learned. Nothing is known at the start: add each one once training, fighting or exploring has taught it. Weapons, armor and tools the character has trained
+          with are in the Weapons &amp; armor tab.
         </p>
       </Panel>
     </div>

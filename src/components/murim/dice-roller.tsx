@@ -18,7 +18,9 @@ import {
   encumbrance,
   formatMod,
   proficiencyBonus,
+  resolveAttack,
   rollDice,
+  type AttackResult,
   type RollMode,
   type RollResult,
   type Encumbrance,
@@ -52,6 +54,34 @@ export function useRoller(opts: { userId: string; campaignId: string | null; rol
     }
     return result;
   };
+}
+
+/**
+ * Rolls an attack (a d20 to hit, then damage) and records both rolls. A critical deals the most the damage dice
+ * could show plus the roll; `critFrom` is the natural roll the Dungeon Master counts as a critical.
+ */
+export function useAttack(opts: { userId: string; campaignId: string | null; roller: string }) {
+  const queryClient = useQueryClient();
+  return async (name: string, attack: Parameters<typeof resolveAttack>[0]): Promise<AttackResult> => {
+    const a = resolveAttack(attack);
+    const base = { user_id: opts.userId, campaign_id: opts.campaignId, roller: opts.roller };
+    try {
+      await logRoll({ ...base, label: `${name} attack${a.critical ? " (critical)" : ""}`, expression: a.hit.expression, total: a.hit.total, detail: a.hit.detail });
+      if (a.rolled && a.damage !== null) await logRoll({ ...base, label: `${name} damage${a.critical ? " (critical)" : ""}`, expression: a.rolled.expression, total: a.damage, detail: a.detail });
+      await queryClient.invalidateQueries({ queryKey: opts.campaignId ? ["campaign", opts.campaignId, "rolls"] : ["rolls", opts.userId] });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The roll could not be recorded");
+    }
+    return a;
+  };
+}
+
+/** What an attack came to, for the pop-up shown to whoever rolled it. */
+export function attackToast(name: string, a: AttackResult, boost = 0) {
+  const title = `${name}: ${a.hit.total} to hit${a.critical ? " — critical!" : ""}`;
+  const parts = [a.damage !== null ? `${a.damage} damage · ${a.detail}` : "No damage dice set.", a.critical && boost > 0 ? `Mastery boosted by the critical (+${boost}%).` : ""];
+  if (a.critical) toast.success(title, { description: parts.filter(Boolean).join(" "), duration: 10_000 });
+  else toast(title, { description: parts.filter(Boolean).join(" ") });
 }
 
 export function RollFeed({ rolls, onShow }: { rolls: DiceRoll[]; /** Dungeon Master only: show a hidden roll to the players, or hide it again. */ onShow?: ((roll: DiceRoll, hidden: boolean) => void) | undefined }) {
@@ -94,7 +124,13 @@ export function DiceRoller({
   characterId,
   trained,
   onShowRoll,
+  critFrom = 20,
+  onCritical,
 }: {
+  /** The lowest natural d20 that is a critical here: 20 unless the Dungeon Master changed it. */
+  critFrom?: number;
+  /** Called with the skill's name when a skill check comes up a critical, so its mastery can be boosted. */
+  onCritical?: ((skill: string) => void) | undefined;
   /** Dungeon Master only: lets a hidden roll be shown to the players. */
   onShowRoll?: ((roll: DiceRoll, hidden: boolean) => void) | undefined;
   /** The character's proficient and half-proficient saves and skills; with it, saving throws are offered too. */
@@ -131,7 +167,9 @@ export function DiceRoller({
         toast.error(r.error);
         return;
       }
-      setLast((prev) => ({ result: r.result, label: r.label, n: (prev?.n ?? 0) + 1 }));
+      const crit = r.result.natural >= critFrom;
+      setLast((prev) => ({ result: { ...r.result, crit }, label: r.label, n: (prev?.n ?? 0) + 1 }));
+      if (crit) onCritical?.(SKILLS.find((k) => k.key === skill)?.label ?? r.label);
       for (const f of r.found) toast.success(`You notice: ${f.title}`, { description: f.detail, duration: 12_000 });
       await queryClient.invalidateQueries({ queryKey: campaignId ? ["campaign", campaignId] : ["rolls", userId] });
     } catch {
@@ -142,7 +180,7 @@ export function DiceRoller({
   };
 
   const run = async (spec: RollSpec, label: string) => {
-    const result = await roll(spec, label);
+    const result = await roll({ ...spec, critFrom }, label);
     setLast((prev) => ({ result, label, n: (prev?.n ?? 0) + 1 }));
   };
 
@@ -301,7 +339,7 @@ export function DiceRoller({
               <p className="text-sm text-muted-foreground">
                 {last.result.expression} {last.result.detail}
               </p>
-              {last.result.crit ? <p className="mt-1 text-sm text-gold">Natural 20 — critical!</p> : null}
+              {last.result.crit ? <p className="mt-1 text-sm text-gold">Natural {last.result.natural} — critical!</p> : null}
               {last.result.fumble ? <p className="mt-1 text-sm text-crimson">Natural 1 — critical failure.</p> : null}
             </div>
           ) : (

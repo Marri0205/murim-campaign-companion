@@ -1,5 +1,5 @@
 // Map rules: a grid of terrain tiles, shared by everyone in a campaign.
-import { SKILLS, clamp, type Item, type ItemKind } from "@/lib/game";
+import { ITEM_KINDS, SKILLS, clamp, type Item, type ItemKind } from "@/lib/game";
 
 export const MAP_COLS = 24;
 export const MAP_ROWS = 16;
@@ -112,7 +112,7 @@ export function toItems(generated: readonly GeneratedItem[], newId: () => string
     .map((g) => ({
       id: newId(),
       name: g.name.trim().slice(0, 80),
-      kind: (["item", "equipment", "treasure", "weapon"] as const).find((k) => k === g.kind) ?? ("item" satisfies ItemKind),
+      kind: ITEM_KINDS.find((k) => k === g.kind) ?? ("item" satisfies ItemKind),
       qty: clamp(g.qty, 1, 9999),
       equipped: false,
       description: g.description.trim().slice(0, 300),
