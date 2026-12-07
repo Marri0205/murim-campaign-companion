@@ -664,9 +664,9 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
   };
 
   return (
-    <Panel title="Spells and techniques" hanzi="技" action={<span className="text-sm tabular-nums text-ki">{energy} {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
+    <Panel title={rules.words.title} hanzi="技" action={<span className="text-sm tabular-nums text-ki">{energy} {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
       <SpellHeader c={c} rules={rules} />
-      {c.techniques.length === 0 ? <EmptyNote>No special abilities learned yet.</EmptyNote> : null}
+      {c.techniques.length === 0 ? <EmptyNote>No {rules.words.many} learned yet.</EmptyNote> : null}
       <ul className="space-y-2">
         {c.techniques.map((t) => (
           <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-background/50 p-3">
@@ -1017,7 +1017,7 @@ export function CharacterSheet({
       <Tabs defaultValue="core">
         <TabsList className="no-scrollbar sticky top-[3.25rem] z-30 -mx-3 h-auto w-[calc(100%_+_1.5rem)] justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-background/95 px-3 backdrop-blur-md *:px-3.5 *:py-2 sm:static sm:mx-0 sm:w-full sm:flex-wrap sm:rounded-lg sm:border-0 sm:bg-muted sm:px-1 sm:backdrop-blur-none sm:*:px-3 sm:*:py-1 *:data-[state=active]:text-gold">
           <TabsTrigger value="core">Core</TabsTrigger>
-          <TabsTrigger value="techniques">Spells</TabsTrigger>
+          <TabsTrigger value="techniques">{rules.words.tab}</TabsTrigger>
           <TabsTrigger value="training">Training</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
           <TabsTrigger value="bonds">Bonds</TabsTrigger>

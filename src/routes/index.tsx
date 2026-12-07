@@ -6,7 +6,7 @@ import { GAMES } from "@/lib/games";
 import { LEVELING_GUIDE } from "@/lib/leveling";
 
 const DESCRIPTION =
-  "D&D 5e-style tabletop games in one place: Murim, One Piece, Dragon Ball, Transformers and D&D 5e. Character sheets, spells, training, maps, campaigns and solo play.";
+  "D&D 5e-style tabletop games in one place: Murim, One Piece, Dragon Ball, Transformers and D&D 5e. Character sheets, special abilities, training, maps, campaigns and solo play.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -25,7 +25,7 @@ export const Route = createFileRoute("/")({
 const FEATURES = [
   ["戲", "Five games, each its own world", "Murim, One Piece, Dragon Ball, Transformers and D&D 5e, with their own races, stats, power systems and look. All free.", "/characters"],
   ["體", "5e character sheets", "Ability scores and modifiers, saving throws, skills grouped under their stat, proficiency, Armor Class, hit dice and speed.", "/characters"],
-  ["技", "Spells and special abilities", "Spell attack and save DC on top, every technique below, paid for with Ki, Stamina or Energon.", "/characters"],
+  ["技", "Each game's own powers", "Ki arts in Murim, Haki and Stamina in One Piece, Ki in Dragon Ball, Energon in Transformers, and spells only in D&D 5e.", "/characters"],
   ["練", "Training and mastery", "Practise with intent to grow a mastery and earn EXP. Gear, languages and ideals are gained as you play.", "/characters"],
   ["戰", "Live campaigns", "Join with an invite code. Health, rolls and the map reach the whole table at once.", "/campaigns"],
   ["圖", "World maps", "One map per world with famous places, tokens the party moves, and hidden things found by a good roll.", "/campaigns"],

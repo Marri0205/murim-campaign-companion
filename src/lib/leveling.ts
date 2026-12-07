@@ -200,33 +200,39 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
   };
 }
 
-type FightPatch = Partial<Pick<Sheet, "power" | "hp" | "max_hp" | "level">> & { growth?: Growth; next_cost?: null };
+type FightPatch = Partial<Omit<LevelPatch, "growth" | "next_cost">> & { growth?: Growth; next_cost?: null };
 
 /**
- * What one finished fight changes. In Dragon Ball the power level rises and carries the level up with it;
- * in every other game the fight gives EXP toward the next level or breakthrough.
+ * What one finished fight changes, in every game: the fight raises that game's own measure (a Dragon Ball
+ * power level, EXP everywhere else) and the level, or Murim's cultivation stage, rises with it as soon as the
+ * measure is enough. Nobody has to spend anything by hand after a fight.
  */
 export function afterFight(theme: string | null | undefined, c: Sheet, conMod = 0): FightPatch {
-  if (theme !== "dragonball") return { growth: addExp(toGrowth(c.growth), EXP_FOR.fight) };
-  const before = Math.max(0, Math.floor(Number(c.power) || 0));
-  const power = Math.min(POWER_MAX, before + fightPowerGain(before));
-  let sheet: Sheet = { ...c, power };
-  let out: FightPatch = { power };
+  const saiyan = theme === "dragonball";
+  let out: FightPatch;
+  if (saiyan) {
+    const before = Math.max(0, Math.floor(Number(c.power) || 0));
+    out = { power: Math.min(POWER_MAX, before + fightPowerGain(before)) };
+  } else {
+    out = { growth: addExp(toGrowth(c.growth), EXP_FOR.fight) };
+  }
+  let sheet: Sheet = { ...c, ...out };
   for (let i = 0; i < MAX_LEVEL; i++) {
     const step = levelPlan(theme, sheet, conMod).patch;
     if (!step) break;
-    const { growth: _unchanged, ...rest } = step;
-    out = { ...out, ...rest };
-    sheet = { ...sheet, ...rest };
+    const { growth, ...rest } = step;
+    // A power level is only reached, never spent, so a Dragon Ball fight leaves EXP alone.
+    out = saiyan ? { ...out, ...rest } : { ...out, ...rest, growth };
+    sheet = { ...sheet, ...rest, growth };
   }
   return out;
 }
 
 /** How each built-in game levels, for the home page and the help page. Keyed by the game's theme. */
 export const LEVELING_GUIDE: Record<string, { title: string; body: string }> = {
-  murim: { title: "Cultivation", body: "Spend EXP to break through 12 realms, each with Early, Middle, Late and Peak. Every stage costs more, and each realm three times the last." },
-  onepiece: { title: "Level and bounty", body: "Fights, training and exploring give EXP; each level costs half as much again as the last. The bounty is set by the Dungeon Master as your name spreads." },
+  murim: { title: "Cultivation", body: "Fights, training and exploring give EXP, and enough of it breaks through 12 realms, each with Early, Middle, Late and Peak. A fight carries you up on its own. Every stage costs more, and each realm three times the last." },
+  onepiece: { title: "Level and bounty", body: "Fights, training and exploring give EXP, and every fight raises the level as soon as there is enough; each level costs half as much again as the last. The bounty is set by the Dungeon Master as your name spreads." },
   dragonball: { title: "Power level", body: "The power level is the level. Every fight raises it by a tenth, and each level needs ten times the power level of the one before." },
-  transformers: { title: "Power", body: "A bot levels by its power: the Energon it holds plus parts built into its body. Each level needs three times the power of the last." },
-  dnd5e: { title: "Levels 1 to 20", body: "Earn EXP and spend it to gain a level and a hit die; the proficiency bonus rises every four levels." },
+  transformers: { title: "Power", body: "A bot levels by its power: the Energon it holds plus parts built into its body. After every fight the level catches up with that power. Each level needs three times the power of the last." },
+  dnd5e: { title: "Levels 1 to 20", body: "Fights and play give EXP, and a fight raises the level as soon as there is enough, with a hit die each time; the proficiency bonus rises every four levels." },
 };

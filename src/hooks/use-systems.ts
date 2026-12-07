@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { systemsQuery, type Character, type GameSystem } from "@/lib/data";
+import { abilityWords, type AbilityWords } from "@/lib/games";
 import { ATTRIBUTES, classTitle, pathInfo } from "@/lib/game";
 import { standing, type Standing } from "@/lib/power";
 import { findRace } from "@/lib/races";
@@ -9,6 +10,8 @@ export type SheetRules = {
   system: GameSystem | null;
   hpLabel: string;
   energyLabel: string;
+  /** What this game calls its special abilities (only D&D 5e says "spells"). */
+  words: AbilityWords;
   /** Short badge for lists. */
   badge: string;
   pathName: string;
@@ -29,6 +32,7 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
       system: null,
       hpLabel: "HP",
       energyLabel: "Ki",
+      words: abilityWords("murim", "Ki"),
       badge: path.hanzi,
       pathName: classTitle(c),
       rank: standing("murim", c).rank,
@@ -42,6 +46,7 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
     system,
     hpLabel: system.hp_label,
     energyLabel: system.energy_label,
+    words: abilityWords(system.is_builtin ? system.theme : "custom", system.energy_label),
     badge: system.name.slice(0, 1).toUpperCase(),
     pathName: system.name,
     rank: power.rank,

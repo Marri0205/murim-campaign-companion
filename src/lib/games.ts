@@ -53,3 +53,28 @@ export function currenciesFor(theme: string | null | undefined): [CurrencyKey, s
 }
 /** Only Murim speaks of spiritual treasures. */
 export const treasureLabel = (theme: string | null | undefined) => ((theme ?? "murim") === "murim" ? "Spiritual treasure" : "Treasure");
+
+export type AbilityWords = { tab: string; title: string; attack: string; dc: string; one: string; many: string };
+const ABILITY_WORDS: Record<string, AbilityWords> = {
+  murim: { tab: "Ki arts", title: "Ki arts and techniques", attack: "Technique attack", dc: "Technique DC", one: "technique", many: "techniques" },
+  onepiece: { tab: "Haki & Stamina", title: "Haki, Devil Fruit and Stamina moves", attack: "Move attack", dc: "Move DC", one: "move", many: "moves" },
+  dragonball: { tab: "Ki", title: "Ki techniques", attack: "Ki attack", dc: "Ki DC", one: "Ki technique", many: "Ki techniques" },
+  transformers: { tab: "Energon", title: "Energon systems and weapons", attack: "System attack", dc: "System DC", one: "system", many: "systems" },
+  dnd5e: { tab: "Spells", title: "Spells and cantrips", attack: "Spell attack", dc: "Spell DC", one: "spell", many: "spells" },
+};
+/**
+ * What a game calls its special abilities: only D&D 5e has spells; the others name them after their own energy.
+ * A custom game is named after the energy its creator chose.
+ */
+export function abilityWords(theme: string | null | undefined, energyLabel: string): AbilityWords {
+  return (
+    ABILITY_WORDS[theme ?? "murim"] ?? {
+      tab: energyLabel,
+      title: `${energyLabel} abilities`,
+      attack: "Ability attack",
+      dc: "Ability DC",
+      one: "ability",
+      many: "abilities",
+    }
+  );
+}

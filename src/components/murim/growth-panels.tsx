@@ -45,13 +45,13 @@ type Save = (patch: CharacterPatch) => Promise<void>;
 type Props = { c: Character; save: Save; canEdit: boolean; canEditCore: boolean; rules: SheetRules };
 const newId = () => crypto.randomUUID();
 
-/** The three boxes on top of the spell page, as in the 5e app, plus what the abilities are paid with. */
+/** The boxes on top of the abilities page, as in the 5e app, worded for the game, plus what the abilities are paid with. */
 export function SpellHeader({ c, rules }: Pick<Props, "c" | "rules">) {
   const spell = spellNumbers(rules.stats, rules.power.proficiency);
   const cells: [string, string][] = [
     ["Level", String(rules.power.level)],
-    ["Spell attack", formatMod(spell.attack)],
-    ["Spell DC", String(spell.dc)],
+    [rules.words.attack, formatMod(spell.attack)],
+    [rules.words.dc, String(spell.dc)],
     [rules.energyLabel, `${c.ki.toLocaleString()} / ${c.max_ki.toLocaleString()}`],
   ];
   return (
@@ -65,7 +65,7 @@ export function SpellHeader({ c, rules }: Pick<Props, "c" | "rules">) {
         ))}
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        Every special ability is cast here and paid for with {rules.energyLabel}.{spell.stat ? ` Attack and DC use ${spell.stat}.` : ""}
+        Every {rules.words.one} is used here and paid for with {rules.energyLabel}.{spell.stat ? ` Attack and DC use ${spell.stat}.` : ""}
       </p>
     </div>
   );
@@ -351,7 +351,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
                       onClick={() => {
                         const technique = comprehendedTechnique(m, newId());
                         void write({ ...g, masteries: g.masteries.map((x) => (x.id === m.id ? { ...x, learned: true } : x)) }, { techniques: [...c.techniques, technique] });
-                        toast.success(`Comprehended: ${technique.name}`, { description: "It is now under Spells." });
+                        toast.success(`Comprehended: ${technique.name}`, { description: `It is now under ${rules.words.tab}.` });
                       }}
                     >
                       Comprehend "{m.intent}"
