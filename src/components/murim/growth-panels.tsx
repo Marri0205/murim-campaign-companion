@@ -133,8 +133,13 @@ function insightBonus(c: Character, rules: SheetRules) {
 function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
   const queryClient = useQueryClient();
   const raise = useServerFn(levelUp);
+  const award = useServerFn(awardProgress);
+  const rewards = useRewards(c);
   const [busy, setBusy] = useState(false);
   const theme = themeOf(rules);
+  const unit = gainUnit(theme);
+  /** Amounts of their own are the Dungeon Master's to give; a player alone uses the standards. */
+  const isDm = c.campaign_id !== null && canEditCore;
   const plan = levelPlan(theme, c, Math.floor((roleScore(rules.stats, "constitution") - 10) / 2));
   const verb = plan.title === "Cultivation" ? "Break through" : "Level up";
   const refresh = () =>
@@ -154,6 +159,29 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
     } finally {
       setBusy(false);
     }
+  };
+  /** Adds toward the next step, exactly as the Fighting tab does: the server decides who may. */
+  const give = async (what: string, amount: number) => {
+    if (amount < 1) return;
+    setBusy(true);
+    try {
+      const res = await award({ data: { characterId: c.id, what, amount } });
+      if (res.ok) toast.success(`${what}: +${amount.toLocaleString("en-US")} ${unit}`);
+      else toast.error(res.error);
+      await refresh();
+    } catch {
+      toast.error("That could not be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const giveOwn = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const amount = Math.min(MAX_AWARD, Math.floor(Number(f.get("amount")) || 0));
+    const what = String(f.get("what") ?? "").trim().slice(0, 80) || "Training";
+    e.currentTarget.reset();
+    void give(what, amount);
   };
   const setNeeded = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -184,6 +212,37 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
             {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""} The level never rises by itself: the player or the Dungeon Master takes the step.
             {" "}Fights and other rewards are recorded in the Fighting tab.
           </p>
+          <div className="mt-4 border-t border-border pt-3" data-testid="level-add">
+            <h3 className="text-xs uppercase tracking-wider text-muted-foreground">Add {plan.unit}</h3>
+            {canEditCore ? (
+              <>
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {rewards.deeds.map((d) => (
+                    <Button key={d.label} variant="secondary" disabled={busy} className="h-auto whitespace-normal py-2" onClick={() => void give(d.label, d.amount)}>
+                      {d.label} (+{d.amount.toLocaleString("en-US")})
+                    </Button>
+                  ))}
+                </div>
+                {isDm ? (
+                  <form onSubmit={giveOwn} className="mt-2 grid grid-cols-[minmax(0,1fr)_7rem_auto] gap-2">
+                    <input name="what" maxLength={80} aria-label="What it is for" placeholder="What it is for (optional)" className="field" />
+                    <input name="amount" type="number" min={1} max={MAX_AWARD} required aria-label={`${plan.unit} to add`} placeholder="Amount" className="field tabular-nums" />
+                    <Button type="submit" disabled={busy}>
+                      Add
+                    </Button>
+                  </form>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Outside a campaign these are the amounts of your standards. Training below and fights in the Fighting tab add to it as well.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-muted-foreground">
+                Inside a campaign the Dungeon Master adds {plan.unit} here. Your own training below adds a little every session, and fights add more.
+              </p>
+            )}
+          </div>
           {canEditCore ? (
             <form onSubmit={setNeeded} className="mt-4 border-t border-border pt-3">
               <label className="block text-xs uppercase tracking-wider text-muted-foreground" htmlFor={`needed-${c.id}`}>
