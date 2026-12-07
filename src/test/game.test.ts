@@ -202,3 +202,31 @@ describe("fifth-edition modifiers", () => {
     expect(passiveScore(mod5e(14))).toBe(12);
   });
 });
+
+import { autoProficiencies, proficiencyLevels, trainedBonus } from "@/lib/game";
+
+describe("proficiency and half proficiency", () => {
+  const stats = [
+    { key: "strength", label: "Strength", value: 10 },
+    { key: "dexterity", label: "Dexterity", value: 16 },
+    { key: "wisdom", label: "Wisdom", value: 14 },
+  ];
+  it("adds the full bonus when proficient and half, rounded down, when half proficient", () => {
+    expect([trainedBonus(1, 3), trainedBonus(0.5, 3), trainedBonus(0, 3), trainedBonus(undefined, 3)]).toEqual([3, 1, 0, 0]);
+  });
+  it("sets levels from the character's own stats", () => {
+    const auto = autoProficiencies(stats);
+    expect(auto["save:dexterity"]).toBe(1);
+    expect(auto["save:wisdom"]).toBe(1);
+    expect(auto["save:strength"]).toBeUndefined();
+    expect(auto["skill:stealth"]).toBe(1);
+    expect(auto["skill:perception"]).toBe(0.5);
+    expect(auto["skill:athletics"]).toBeUndefined();
+  });
+  it("lets a level set by hand win over the automatic one and ignores bad values", () => {
+    const levels = proficiencyLevels(stats, { "skill:athletics": 1, "skill:stealth": 0, "save:wisdom": 7 });
+    expect(levels["skill:athletics"]).toBe(1);
+    expect(levels["skill:stealth"]).toBe(0);
+    expect(levels["save:wisdom"]).toBe(1);
+  });
+});

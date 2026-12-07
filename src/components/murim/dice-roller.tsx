@@ -10,6 +10,10 @@ import { logRoll, rollsQuery, type DiceRoll } from "@/lib/data";
 import {
   SKILLS,
   abilityStat,
+  saveKey,
+  skillProfKey,
+  trainedBonus,
+  type Proficiencies,
   checkSpec,
   encumbrance,
   formatMod,
@@ -80,7 +84,10 @@ export function DiceRoller({
   proficiency = proficiencyBonus(1),
   load = encumbrance(0, 10),
   characterId,
+  trained,
 }: {
+  /** The character's proficient and half-proficient saves and skills; with it, saving throws are offered too. */
+  trained?: Proficiencies | undefined;
   userId: string;
   campaignId: string | null;
   roller: string;
@@ -108,7 +115,7 @@ export function DiceRoller({
     if (!characterId || searching) return;
     setSearching(true);
     try {
-      const r = await skillCheck({ data: { characterId, skill, mode, proficient } });
+      const r = await skillCheck({ data: { characterId, skill, mode } });
       if (!r.ok) {
         toast.error(r.error);
         return;
@@ -223,13 +230,29 @@ export function DiceRoller({
           </div>
         ) : null}
 
+        {trained && checks && checks.length > 0 ? (
+          <div className="space-y-2 border-t border-border pt-4">
+            <p className="text-xs uppercase tracking-wider text-muted-foreground">Saving throws (d20)</p>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Saving throws">
+              {checks.map((a) => {
+                const spec = checkSpec({ score: a.value, statKey: a.key ?? "", proficiency: trainedBonus(trained[saveKey(a.key ?? "")], proficiency), mode, load });
+                return (
+                  <Button key={a.label} variant="secondary" onClick={() => void run(spec, `${a.label} save`)}>
+                    {a.short} {formatMod(spec.modifier)}
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
         {characterId ? (
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-xs uppercase tracking-wider text-muted-foreground">Skill checks (d20)</p>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Skill checks">
               {SKILLS.map((k) => {
                 const stat = abilityStat(checks ?? [], k.ability);
-                const spec = checkSpec({ score: stat?.value ?? 10, statKey: stat ? k.ability : "", proficiency: proficient ? proficiency : 0, mode, load });
+                const spec = checkSpec({ score: stat?.value ?? 10, statKey: stat ? k.ability : "", proficiency: trainedBonus(trained?.[skillProfKey(k.key)], proficiency), mode, load });
                 return (
                   <Button key={k.key} variant="outline" className="justify-between gap-1 px-2" disabled={searching} onClick={() => void runSkill(k.key)}>
                     <span className="min-w-0 truncate">{k.label}</span>

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
 import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
 import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
@@ -24,8 +25,15 @@ import {
   abilityMod,
   abilityStat,
   affinityLabel,
+  autoProficiencies,
   checkSpec,
   passiveScore,
+  proficiencyLevels,
+  saveKey,
+  skillProfKey,
+  toProficiencies,
+  trainedBonus,
+  type ProfLevel,
   applyDelta,
   DEFAULT_BODY_WEIGHT,
   MAX_BODY_WEIGHT,
@@ -191,16 +199,66 @@ function PirateTraitsEditor({ c, save, canEditCore }: Pick<TabProps, "c" | "save
   );
 }
 
+/** A dot that is empty, half filled or filled. */
+function LevelDot({ level }: { level: ProfLevel }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "block size-3.5 rounded-full border border-gold",
+        level === 1 ? "bg-gold" : level === 0.5 ? "bg-linear-to-r from-gold from-50% to-transparent to-50%" : "",
+      )}
+    />
+  );
+}
+const LEVEL_NAME = { 0: "not proficient", 0.5: "half proficient", 1: "proficient" } as const;
+
+/** One save or skill: its training mark (a button for whoever may change it), its name and the number it rolls with. */
+function TrainedRow({ name, hint, level, modifier, onCycle }: { name: string; hint?: string; level: ProfLevel; modifier: number; onCycle?: (() => void) | undefined }) {
+  return (
+    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 py-1 text-sm">
+      {onCycle ? (
+        <button
+          type="button"
+          onClick={onCycle}
+          aria-label={`${name}: ${LEVEL_NAME[level]}. Change`}
+          className="-my-1 grid size-8 place-items-center rounded-full text-base text-gold hover:bg-accent"
+        >
+          <LevelDot level={level} />
+        </button>
+      ) : (
+        <span role="img" aria-label={LEVEL_NAME[level]} className="grid size-6 place-items-center text-gold">
+          <LevelDot level={level} />
+        </span>
+      )}
+      <span className="min-w-0 truncate">
+        {name} {hint ? <span className="text-xs text-muted-foreground">({hint})</span> : null}
+      </span>
+      <span className="tabular-nums text-gold">{formatMod(modifier)}</span>
+    </li>
+  );
+}
+
 /** Ability scores, saving throws and skills laid out as on a fifth-edition sheet. */
 function AbilitiesPanel({ c, save, canEditCore, rules }: TabProps) {
   const load = encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight);
-  const bonus = (score: number, statKey: string) => checkSpec({ score, statKey, proficiency: 0, mode: "normal", load }).modifier;
+  const saved = toProficiencies(c.proficiencies);
+  const auto = autoProficiencies(rules.stats);
+  const levelOf = (key: string): ProfLevel => saved[key] ?? auto[key] ?? 0;
+  const bonus = (score: number, statKey: string, key: string) =>
+    checkSpec({ score, statKey, proficiency: trainedBonus(levelOf(key), rules.power.proficiency), mode: "normal", load }).modifier;
   const skills = SKILLS.flatMap((k) => {
     const stat = abilityStat(rules.stats, k.ability);
-    return stat ? [{ ...k, short: stat.short, modifier: bonus(stat.value, k.ability) }] : [];
+    return stat ? [{ ...k, short: stat.short, modifier: bonus(stat.value, k.ability, skillProfKey(k.key)) }] : [];
   });
   const perception = skills.find((k) => k.key === "perception");
-  const row = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 py-1 text-sm";
+  // None, then half, then proficient; a choice equal to the automatic one is not kept, so it keeps following the stats.
+  const cycle = (key: string) => {
+    const next: ProfLevel = levelOf(key) === 0 ? 0.5 : levelOf(key) === 0.5 ? 1 : 0;
+    const rest = Object.fromEntries(Object.entries(saved).filter(([k]) => k !== key));
+    void save({ proficiencies: next === (auto[key] ?? 0) ? rest : { ...rest, [key]: next } });
+  };
+  const changed = Object.keys(saved).length > 0;
   return (
     <Panel title="Abilities" hanzi="體">
       <div className="grid grid-cols-3 gap-x-3 gap-y-6 pb-3 sm:grid-cols-6 lg:grid-cols-3 xl:grid-cols-6">
@@ -248,10 +306,13 @@ function AbilitiesPanel({ c, save, canEditCore, rules }: TabProps) {
       <h3 className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">Saving throws</h3>
       <ul className="mt-1 grid gap-x-4 sm:grid-cols-2" aria-label="Saving throws">
         {rules.stats.map((a) => (
-          <li key={a.key} className={row}>
-            <span className="min-w-0 truncate">{a.label}</span>
-            <span className="tabular-nums text-gold">{formatMod(bonus(a.value, a.key))}</span>
-          </li>
+          <TrainedRow
+            key={a.key}
+            name={a.label}
+            level={levelOf(saveKey(a.key))}
+            modifier={bonus(a.value, a.key, saveKey(a.key))}
+            onCycle={canEditCore ? () => cycle(saveKey(a.key)) : undefined}
+          />
         ))}
       </ul>
 
@@ -260,20 +321,31 @@ function AbilitiesPanel({ c, save, canEditCore, rules }: TabProps) {
           <h3 className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">Skills</h3>
           <ul className="mt-1 grid gap-x-4 sm:grid-cols-2" aria-label="Skills">
             {skills.map((k) => (
-              <li key={k.key} className={row}>
-                <span className="min-w-0 truncate">
-                  {k.label} <span className="text-xs text-muted-foreground">({k.short})</span>
-                </span>
-                <span className="tabular-nums text-gold">{formatMod(k.modifier)}</span>
-              </li>
+              <TrainedRow
+                key={k.key}
+                name={k.label}
+                hint={k.short}
+                level={levelOf(skillProfKey(k.key))}
+                modifier={k.modifier}
+                onCycle={canEditCore ? () => cycle(skillProfKey(k.key)) : undefined}
+              />
             ))}
           </ul>
         </>
       ) : null}
-      <p className="mt-3 text-xs text-muted-foreground">
-        Each modifier is (score − 10) ÷ 2, rounded down. Add the proficiency bonus to saves and skills your character is trained in; tick
-        Proficient on the Dice tab to roll with it.{load.level !== "light" || load.shift.strength !== 0 || load.shift.dexterity !== 0 ? " Weight is already counted in." : ""}
-      </p>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+        <p className="min-w-0 text-xs text-muted-foreground">
+          A filled dot is proficient and adds the full bonus, a half-filled dot is half proficient and adds half of it (rounded down), an empty dot adds nothing. They are set from the
+          character's own stats: saves of the two highest, skills of the highest in full and of the second highest by half.
+          {canEditCore ? " Tap a mark to change it." : ""}
+          {load.level !== "light" || load.shift.strength !== 0 || load.shift.dexterity !== 0 ? " Weight is already counted in." : ""}
+        </p>
+        {canEditCore && changed ? (
+          <Button variant="outline" size="sm" onClick={() => void save({ proficiencies: {} })}>
+            Back to automatic
+          </Button>
+        ) : null}
+      </div>
     </Panel>
   );
 }
@@ -1040,6 +1112,7 @@ export function CharacterSheet({
               proficiency={rules.power.proficiency}
               load={encumbrance(carriedWeight(c.inventory), rules.system ? 10 : c.strength, Number(c.body_weight), rules.usualWeight)}
               characterId={c.owner_id === userId ? c.id : undefined}
+              trained={proficiencyLevels(rules.stats, c.proficiencies)}
             />
           </Panel>
         </TabsContent>

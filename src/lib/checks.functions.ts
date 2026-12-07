@@ -3,7 +3,11 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
+  ATTRIBUTES,
   SKILL_KEYS,
+  proficiencyLevels,
+  skillProfKey,
+  trainedBonus,
   abilityStat,
   carriedWeight,
   checkSpec,
@@ -21,7 +25,6 @@ const input = z.object({
   characterId: z.string().uuid(),
   skill: z.enum(SKILL_KEYS),
   mode: z.enum(["normal", "advantage", "disadvantage"]),
-  proficient: z.boolean(),
 });
 
 type Found = { title: string; detail: string };
@@ -48,15 +51,17 @@ export const rollSkillCheck = createServerFn({ method: "POST" })
     // A game with its own stat list rolls a skill with the stat of the same name; without one it is a plain d20.
     const sheet = c.custom_stats && typeof c.custom_stats === "object" && !Array.isArray(c.custom_stats) ? c.custom_stats : {};
     const listed = Array.isArray(system?.data?.stats) ? (system.data.stats as unknown as { key: string; label: string }[]) : [];
-    const own = abilityStat(
-      listed.map((s) => ({ key: String(s.key), label: String(s.label), value: Number(sheet[String(s.key)] ?? 10) || 10 })),
-      skill.ability,
-    );
+    const stats = custom
+      ? listed.map((s) => ({ key: String(s.key), label: String(s.label), value: Number(sheet[String(s.key)] ?? 10) || 10 }))
+      : ATTRIBUTES.map((a) => ({ key: a.key as string, label: a.label as string, value: c[a.key] }));
+    const own = abilityStat(stats, skill.ability);
+    // How trained the character is comes from the sheet, never from the caller.
+    const level = proficiencyLevels(stats, c.proficiencies)[skillProfKey(skill.key)];
     const result = rollDice(
       checkSpec({
         score: custom ? (own?.value ?? 10) : c[skill.ability],
         statKey: custom ? (own ? skill.ability : "") : skill.ability,
-        proficiency: data.proficient ? standing(theme, c, tiers).proficiency : 0,
+        proficiency: trainedBonus(level, standing(theme, c, tiers).proficiency),
         mode: data.mode,
         load: encumbrance(carriedWeight(inventory), custom ? 10 : c.strength, Number(c.body_weight), findRace(theme, c.race)?.weight),
       }),

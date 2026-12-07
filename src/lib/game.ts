@@ -238,6 +238,52 @@ export function abilityStat<T extends { key?: string; label: string; value: numb
   return stats.find((s) => s.key === ability) ?? stats.find((s) => s.label.trim().toLowerCase() === ability);
 }
 
+/** How trained a character is in one save or skill: not at all, half proficient, or proficient. */
+export type ProfLevel = 0 | 0.5 | 1;
+/** Levels by key: `save:<stat key>` for a saving throw, `skill:<skill key>` for a skill. */
+export type Proficiencies = Record<string, ProfLevel>;
+export const saveKey = (statKey: string) => `save:${statKey}`;
+export const skillProfKey = (skill: string) => `skill:${skill}`;
+
+/** Read saved levels, dropping anything that is not 0, 0.5 or 1. */
+export function toProficiencies(raw: unknown): Proficiencies {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const out: Proficiencies = {};
+  for (const [k, v] of Object.entries(raw)) if (v === 0 || v === 0.5 || v === 1) out[k] = v;
+  return out;
+}
+
+/**
+ * The levels a character gets without anyone setting them, from their own stats: proficient in the saving throws of
+ * their two highest stats and in the skills of the highest, half proficient in the skills of the second highest.
+ * Ties go to the stat listed first.
+ */
+export function autoProficiencies(stats: readonly { key: string; label: string; value: number }[]): Proficiencies {
+  const ranked = stats.map((s, i) => ({ s, i })).sort((a, b) => b.s.value - a.s.value || a.i - b.i);
+  const first = ranked[0]?.s;
+  const second = ranked[1]?.s;
+  const out: Proficiencies = {};
+  if (first) out[saveKey(first.key)] = 1;
+  if (second) out[saveKey(second.key)] = 1;
+  for (const k of SKILLS) {
+    const stat = abilityStat(stats, k.ability);
+    if (!stat) continue;
+    if (stat === first) out[skillProfKey(k.key)] = 1;
+    else if (stat === second) out[skillProfKey(k.key)] = 0.5;
+  }
+  return out;
+}
+
+/** The automatic levels with whatever was set by hand on top. */
+export function proficiencyLevels(stats: readonly { key: string; label: string; value: number }[], saved: unknown): Proficiencies {
+  return { ...autoProficiencies(stats), ...toProficiencies(saved) };
+}
+
+/** What a level adds to the roll: the whole proficiency bonus, or half of it rounded down as in 5e. */
+export function trainedBonus(level: ProfLevel | undefined, proficiency: number) {
+  return level === 1 ? proficiency : level === 0.5 ? Math.floor(proficiency / 2) : 0;
+}
+
 /** A passive score, as in 5e: 10 plus the check's modifier. */
 export function passiveScore(modifier: number) {
   return 10 + modifier;
