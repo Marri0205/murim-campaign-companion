@@ -24,8 +24,25 @@ export const TRAINING_KINDS = [
 ] as const;
 export type TrainingKind = (typeof TRAINING_KINDS)[number]["key"];
 
+/** One thing gained, kept so the sheet can show what was earned and why. */
+export type Gain = {
+  /** When, as an ISO date. */
+  at: string;
+  /** What it was for, e.g. "Hard fight" or "Finished a quest". */
+  what: string;
+  amount: number;
+  /** What the amount is counted in: "EXP", "Power Level", "Power"; empty for a step with no amount. */
+  unit: string;
+};
+/** How many recent gains are kept. */
+export const LOG_KEEP = 30;
+
 export type Growth = {
   exp: number;
+  /** Fights fought so far. */
+  fights: number;
+  /** The most recent gains, newest first. */
+  log: Gain[];
   /** Plain level, for games that have no ranking of their own to level through. Starts at 1. */
   level: number;
   ideals: string;
@@ -54,6 +71,13 @@ export function toGrowth(raw: unknown): Growth {
   const masteries = Array.isArray(o["masteries"]) ? o["masteries"] : [];
   return {
     exp: Math.round(num(o["exp"], MAX_EXP)),
+    fights: Math.round(num(o["fights"], 1e9)),
+    log: (Array.isArray(o["log"]) ? o["log"] : []).flatMap((e: unknown) => {
+      if (!e || typeof e !== "object") return [];
+      const x = e as Record<string, unknown>;
+      const what = str(x["what"], 80);
+      return what ? [{ at: str(x["at"], 40), what, amount: Math.round(num(x["amount"], 1e15)), unit: str(x["unit"], 20) }] : [];
+    }).slice(0, LOG_KEEP),
     level: Math.max(1, Math.round(num(o["level"], 1000))),
     ideals: typeof o["ideals"] === "string" ? o["ideals"].slice(0, 2000) : "",
     masteries: masteries.flatMap((m: unknown) => {
@@ -100,6 +124,12 @@ export function masteryAfter(current: number, gain: number) {
     left -= used;
   }
   return round1(Math.min(100, p));
+}
+
+/** Note a gain at the top of the recent list (the amount itself is added by the caller). */
+export function logGain(g: Growth, what: string, amount: number, unit: string, at: string): Growth {
+  const entry: Gain = { at, what: what.trim().slice(0, 80) || "Gain", amount: Math.max(0, Math.round(amount)), unit };
+  return { ...g, log: [entry, ...g.log].slice(0, LOG_KEEP) };
 }
 
 export function addExp(g: Growth, amount: number): Growth {

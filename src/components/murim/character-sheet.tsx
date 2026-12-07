@@ -4,10 +4,12 @@ import { toast } from "sonner";
 
 import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
 import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
+import { FightingTab, PowerStrip } from "@/components/murim/fight-panels";
 import { ClassEditor, SpellHeader, TrainingTab } from "@/components/murim/growth-panels";
 import { BiographyTab, HealthTab, PersonalPanel, Portrait } from "@/components/murim/profile-panels";
 import { frozenByDeath, toCondition } from "@/lib/profile";
-import { EXP_FOR, toGrowth, touchMastery } from "@/lib/growth";
+import { EXP_FOR, logGain, toGrowth, touchMastery } from "@/lib/growth";
+import { gainUnit } from "@/lib/leveling";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
@@ -15,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { currenciesFor, treasureLabel } from "@/lib/games";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
-import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
+import { rulesFor, themeOf, useSystems, type SheetRules } from "@/hooks/use-systems";
 import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
 import { HAKI_TYPES, VEHICLE_SPEED, altModeName, combatNumbers, toPirateTraits, type PirateTraits } from "@/lib/power";
 import type { Character, CharacterPatch } from "@/lib/data";
@@ -648,7 +650,7 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
       toast.error(`Not enough ${energy} for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
       return;
     }
-    await save({ ki: spent.ki, growth: touchMastery(toGrowth(c.growth), t.name, 0.5, EXP_FOR.technique, newId) });
+    await save({ ki: spent.ki, growth: logGain(touchMastery(toGrowth(c.growth), t.name, 0.5, EXP_FOR.technique, newId), `Used ${t.name}`, EXP_FOR.technique, gainUnit(themeOf(rules)), new Date().toISOString()) });
     const dice = parseDice(t.damage);
     if (dice) {
       const r = await roll(dice, t.name);
@@ -702,7 +704,7 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
         >
           <input name="name" required aria-label="Technique name" placeholder="Technique name" className="field" />
           <input name="description" aria-label="Technique description" placeholder="Description" className="field" />
-          <input name="kiCost" type="number" min={0} max={MAX_KI_CAP} defaultValue={2} aria-label="Ki cost" className="field" />
+          <input name="kiCost" type="number" min={0} max={MAX_KI_CAP} defaultValue={2} aria-label={`${energy} cost`} className="field" />
           <input name="damage" aria-label="Damage dice" placeholder="Damage, e.g. 2d6+3" className="field" />
         </AddForm>
       ) : null}
@@ -711,7 +713,6 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
 }
 
 /** The game a sheet belongs to: Murim, a built-in game's theme, or "custom". */
-const themeOf = (rules: SheetRules) => (rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim");
 
 function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const theme = themeOf(rules);
@@ -792,7 +793,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
                               ? patchItem(i.id, { equipped: false })
                               : void save({
                                   inventory: c.inventory.map((x) => (x.id === i.id ? { ...x, equipped: true } : x)),
-                                  growth: touchMastery(toGrowth(c.growth), i.name, 1, EXP_FOR.equip, newId),
+                                  growth: logGain(touchMastery(toGrowth(c.growth), i.name, 1, EXP_FOR.equip, newId), `Equipped ${i.name}`, EXP_FOR.equip, gainUnit(themeOf(rules)), new Date().toISOString()),
                                 })
                           }>
                           {i.equipped ? "Unequip" : "Equip"}
@@ -896,7 +897,7 @@ function StandingRow({
   );
 }
 
-function BondsTab({ c, save, canEdit }: TabProps) {
+function BondsTab({ c, save, canEdit, rules }: TabProps) {
   const setBond = (id: string, change: Partial<Bond>) =>
     void save({ relationships: c.relationships.map((b) => (b.id === id ? { ...b, ...change } : b)) });
   const setFaction = (id: string, change: Partial<FactionRep>) =>
@@ -928,7 +929,7 @@ function BondsTab({ c, save, canEdit }: TabProps) {
             }}
           >
             <input name="name" required aria-label="NPC name" placeholder="NPC name" className="field" />
-            <input name="role" aria-label="NPC role" placeholder="Role, e.g. Sect elder" className="field" />
+            <input name="role" aria-label="NPC role" placeholder={rules.system ? "Role, e.g. Mentor" : "Role, e.g. Sect elder"} className="field" />
           </AddForm>
         ) : null}
       </Panel>
@@ -1016,6 +1017,8 @@ export function CharacterSheet({
         </p>
       ) : null}
 
+      <PowerStrip c={c} rules={rules} />
+
       <Tabs defaultValue="core">
         <TabsList className="no-scrollbar sticky top-[3.25rem] z-30 -mx-3 h-auto w-[calc(100%_+_1.5rem)] justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-background/95 px-3 backdrop-blur-md *:px-3.5 *:py-2 sm:static sm:mx-0 sm:w-full sm:flex-wrap sm:rounded-lg sm:border-0 sm:bg-muted sm:px-1 sm:backdrop-blur-none sm:*:px-3 sm:*:py-1 *:data-[state=active]:text-gold">
           <TabsTrigger value="core">Core</TabsTrigger>
@@ -1023,6 +1026,7 @@ export function CharacterSheet({
           <TabsTrigger value="health">Health</TabsTrigger>
           <TabsTrigger value="techniques">{rules.words.tab}</TabsTrigger>
           <TabsTrigger value="training">Training</TabsTrigger>
+          <TabsTrigger value="fighting">Fighting</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
           <TabsTrigger value="bonds">Bonds</TabsTrigger>
           <TabsTrigger value="dice">Dice</TabsTrigger>
@@ -1041,6 +1045,9 @@ export function CharacterSheet({
         </TabsContent>
         <TabsContent value="training">
           <TrainingTab {...props} />
+        </TabsContent>
+        <TabsContent value="fighting">
+          <FightingTab c={c} canEditCore={canEditCore && canEdit} rules={rules} />
         </TabsContent>
         <TabsContent value="inventory">
           <InventoryTab {...props} />

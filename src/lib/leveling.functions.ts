@@ -6,7 +6,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { ATTRIBUTES, abilityMod } from "@/lib/game";
-import { afterFight, levelPlan } from "@/lib/leveling";
+import { logGain } from "@/lib/growth";
+import { DIFFICULTY_KEYS, MAX_AWARD, afterDeed, afterFight, levelPlan } from "@/lib/leveling";
 import { roleScore } from "@/lib/power";
 
 type Result = { ok: true; now: string } | { ok: false; error: string };
@@ -51,19 +52,20 @@ export const levelUp = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // Only if nothing changed meanwhile, so the same EXP is never spent twice.
-    const saved = await supabaseAdmin.from("characters").update(plan.patch).eq("id", c.id).eq("updated_at", c.updated_at).select("id");
+    const patch = { ...plan.patch, growth: logGain(plan.patch.growth, `Reached ${plan.next}`, 0, "", new Date().toISOString()) };
+    const saved = await supabaseAdmin.from("characters").update(patch).eq("id", c.id).eq("updated_at", c.updated_at).select("id");
     if (saved.error || saved.data.length === 0) return { ok: false, error: "The level-up could not be saved. Try again." };
     return { ok: true, now: plan.next };
   });
 
 /**
- * Records one finished fight for each character: a Dragon Ball power level rises (and the level with it), every
- * other game gains fight EXP. Inside a campaign only the Dungeon Master may record it, so a player cannot raise
- * a locked power level alone; outside a campaign the character's owner may.
+ * Records one finished fight for each character: a Dragon Ball power level rises, every other game gains fight
+ * EXP, more the harder the fight was. Inside a campaign only the Dungeon Master may record it and say how hard it
+ * was, so a player cannot reward themselves; outside a campaign the character's owner may.
  */
 export const recordFight = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ characterIds: z.array(z.string().uuid()).min(1).max(30) }).parse(d))
+  .inputValidator((d) => z.object({ characterIds: z.array(z.string().uuid()).min(1).max(30), difficulty: z.enum(DIFFICULTY_KEYS).default("even") }).parse(d))
   .handler(async ({ data, context }): Promise<{ recorded: number; refused: number }> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let recorded = 0;
@@ -74,10 +76,30 @@ export const recordFight = createServerFn({ method: "POST" })
         refused++;
         continue;
       }
-      const patch = afterFight(got.theme, got.c);
+      const patch = afterFight(got.theme, got.c, data.difficulty, new Date().toISOString());
       const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
       if (saved.error || saved.data.length === 0) refused++;
       else recorded++;
     }
     return { recorded, refused };
+  });
+
+/**
+ * Rewards something that is not a fight (a quest, a discovery, good play) toward the next level, in the game's
+ * own measure. Inside a campaign only the Dungeon Master gives it; outside one the character's owner may.
+ */
+export const awardProgress = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ characterId: z.string().uuid(), what: z.string().trim().min(1).max(80), amount: z.number().int().min(1).max(MAX_AWARD) }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<Result> => {
+    const got = await load(context, data.characterId);
+    if (!got) return { ok: false, error: "Character not found." };
+    if (!(got.inCampaign ? got.isDm : got.isOwner)) return { ok: false, error: "Inside a campaign only the Dungeon Master gives rewards." };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const patch = afterDeed(got.theme, got.c, data.what, data.amount, new Date().toISOString());
+    const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
+    if (saved.error || saved.data.length === 0) return { ok: false, error: "The reward could not be saved. Try again." };
+    return { ok: true, now: data.what };
   });

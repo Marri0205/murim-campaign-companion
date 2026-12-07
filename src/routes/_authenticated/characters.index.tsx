@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyNote, Meter, RouteError, RouteNotFound } from "@/components/murim/bits";
+import { progressLine } from "@/components/murim/fight-panels";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -464,11 +465,14 @@ function CharactersPage() {
                     <p className="truncate text-xs text-muted-foreground">
                       {rules.pathName} · {rules.rank}
                     </p>
+                    <p className="truncate text-xs tabular-nums text-gold" data-testid="card-progress">
+                      {progressLine(c, rules)}
+                    </p>
                   </div>
                 </div>
                 <div className="mt-4 space-y-2">
-                  <Meter value={c.hp} max={c.max_hp} tone="hp" label="HP" />
-                  <Meter value={c.ki} max={c.max_ki} tone="ki" label="Ki" />
+                  <Meter value={c.hp} max={c.max_hp} tone="hp" label={rules.hpLabel} />
+                  <Meter value={c.ki} max={c.max_ki} tone="ki" label={rules.energyLabel} />
                   <p className="flex justify-between text-xs tabular-nums text-muted-foreground">
                     <span>
                       {rules.hpLabel} {c.hp.toLocaleString()}/{c.max_hp.toLocaleString()}

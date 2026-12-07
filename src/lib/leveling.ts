@@ -4,7 +4,7 @@
 // a Transformer when its power (Energon plus installed parts) is, and One Piece, D&D and custom games with EXP.
 // The Dungeon Master may replace the amount the next step needs (`next_cost`); it applies to that one step.
 import { MAX_HP_CAP, MAX_KI_CAP, REALMS, STAGES, clamp, realmLabel } from "@/lib/game";
-import { EXP_FOR, addExp, toGrowth, type Growth } from "@/lib/growth";
+import { MAX_EXP, addExp, logGain, toGrowth, type Growth } from "@/lib/growth";
 import { POWER_MAX, powerLevel, transformerPower } from "@/lib/power";
 
 /** Highest plain level; the cost of the last ones already nears the EXP cap. */
@@ -16,9 +16,37 @@ export const LEVEL_COST_GROWTH = 1.5;
 export const REALM_COST_GROWTH = 3;
 /** Within a realm: Early to Middle, Middle to Late, Late to Peak, and Peak into the next realm. */
 const STAGE_WEIGHT = [1, 1.5, 2, 2.75] as const;
-/** A fight raises a Dragon Ball power level by a tenth, and by at least this much. */
-export const FIGHT_POWER_RATE = 0.1;
+/** A Dragon Ball fight raises the power level by at least this much. */
 export const FIGHT_POWER_MIN = 10;
+/**
+ * How hard a fight was. The harder it was, the more it gives: `exp` in the games that grow with EXP, and
+ * `rate` (a share of the current power level) in Dragon Ball. An even fight gives what a fight always gave.
+ */
+export const FIGHT_DIFFICULTIES = [
+  { key: "easy", label: "Easy", note: "Little danger", exp: 1, rate: 0.05 },
+  { key: "even", label: "Even", note: "A fair match", exp: 2, rate: 0.1 },
+  { key: "hard", label: "Hard", note: "Could have been lost", exp: 5, rate: 0.2 },
+  { key: "deadly", label: "Deadly", note: "Barely survived", exp: 10, rate: 0.35 },
+  { key: "legendary", label: "Legendary", note: "Won against all odds", exp: 20, rate: 0.5 },
+] as const;
+export type FightDifficulty = (typeof FIGHT_DIFFICULTIES)[number]["key"];
+export const DIFFICULTY_KEYS = FIGHT_DIFFICULTIES.map((d) => d.key) as [FightDifficulty, ...FightDifficulty[]];
+const difficultyOf = (key: FightDifficulty) => FIGHT_DIFFICULTIES.find((d) => d.key === key) ?? FIGHT_DIFFICULTIES[1];
+
+/** What a game counts its growth in: only Dragon Ball has a power level, only a Transformer has power. */
+export function gainUnit(theme: string | null | undefined) {
+  return theme === "dragonball" ? "Power Level" : theme === "transformers" ? "Power" : "EXP";
+}
+
+/** Things other than fighting and training that the Dungeon Master (or a player on their own) can reward. */
+export const DEEDS = [
+  { label: "Finished a quest", amount: 10 },
+  { label: "Made a discovery", amount: 5 },
+  { label: "Solved a problem", amount: 3 },
+  { label: "Reached a milestone", amount: 25 },
+] as const;
+/** The most one reward can give. */
+export const MAX_AWARD = 1_000_000;
 
 /** EXP needed to leave this level for the next one: 100, 150, 225, 338... */
 export function expToNextLevel(level: number) {
@@ -42,9 +70,14 @@ export function transformerPowerNeeded(level: number) {
   return 500 * 3 ** (Math.max(1, Math.floor(level)) - 1);
 }
 
-/** What one fight adds to a Dragon Ball power level. */
-export function fightPowerGain(power: number) {
-  return Math.max(FIGHT_POWER_MIN, Math.round(Math.max(0, power) * FIGHT_POWER_RATE));
+/** What one fight adds to a Dragon Ball power level: a share of it that grows with how hard the fight was. */
+export function fightPowerGain(power: number, difficulty: FightDifficulty = "even") {
+  return Math.max(FIGHT_POWER_MIN, Math.round(Math.max(0, power) * difficultyOf(difficulty).rate));
+}
+
+/** What a fight of this difficulty gives a character, in its game's own unit. */
+export function fightGain(theme: string | null | undefined, c: Pick<Sheet, "power" | "growth">, difficulty: FightDifficulty = "even") {
+  return theme === "dragonball" ? fightPowerGain(powerLevel(c), difficulty) : difficultyOf(difficulty).exp;
 }
 
 type Sheet = {
@@ -174,7 +207,7 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
       patch,
       gives: `+${hpGain} maximum health; the proficiency bonus rises every four levels.`,
       rule: saiyan
-        ? "Every fight raises the power level by a tenth (at least 10), and training and exploring add to it too. Each level needs ten times the power level of the one before, and levelling up never takes any power level away."
+        ? "Every fight raises the power level, more the harder it was (an even fight adds a tenth, at least 10), and training, exploring and other deeds add to it too. Each level needs ten times the power level of the one before, and levelling up never takes any power level away."
         : "A Transformer levels by its power: the Energon it holds, the parts built into its body and what fights, training and exploring have added. Each level needs three times the power of the one before, and levelling up never takes Energon or parts away.",
     };
   }
@@ -200,24 +233,38 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
   };
 }
 
-type FightPatch = { power?: number; growth?: Growth };
+type FightPatch = { power?: number; growth: Growth };
 
 /**
- * What one finished fight changes: it only adds to the game's own measure (a tenth of a Dragon Ball power level,
- * fight EXP everywhere else). The level never rises by itself: the player or the Dungeon Master takes the step
- * with `levelPlan`, for the amount the Dungeon Master asks.
+ * What one finished fight changes: it only adds to the game's own measure (a share of a Dragon Ball power level,
+ * fight EXP everywhere else), more for a harder fight, and notes it in the recent gains. The level never rises by
+ * itself: the player or the Dungeon Master takes the step with `levelPlan`, for the amount the Dungeon Master asks.
  */
-export function afterFight(theme: string | null | undefined, c: Sheet): FightPatch {
-  if (theme !== "dragonball") return { growth: addExp(toGrowth(c.growth), EXP_FOR.fight) };
+export function afterFight(theme: string | null | undefined, c: Sheet, difficulty: FightDifficulty = "even", at = ""): FightPatch {
+  const g = toGrowth(c.growth);
+  const gain = fightGain(theme, c, difficulty);
+  const noted = logGain({ ...g, fights: g.fights + 1 }, `${difficultyOf(difficulty).label} fight`, gain, gainUnit(theme), at);
+  if (theme !== "dragonball") return { growth: addExp(noted, gain) };
   const before = Math.max(0, Math.floor(Number(c.power) || 0));
-  return { power: Math.min(POWER_MAX, before + fightPowerGain(powerLevel(c))) };
+  return { power: Math.min(POWER_MAX, before + gain), growth: noted };
+}
+
+/**
+ * A reward for anything that is not a fight or practice (a quest, a discovery, good play): it adds to the same
+ * measure a fight does, so it counts toward the next level in every game.
+ */
+export function afterDeed(theme: string | null | undefined, c: Pick<Sheet, "growth">, what: string, amount: number, at = ""): { growth: Growth } {
+  const gain = clamp(Math.floor(amount) || 0, 1, MAX_AWARD);
+  const g = toGrowth(c.growth);
+  const added = Math.min(gain, MAX_EXP - g.exp);
+  return { growth: logGain(addExp(g, added), what, added, gainUnit(theme), at) };
 }
 
 /** How each built-in game levels, for the home page and the help page. Keyed by the game's theme. */
 export const LEVELING_GUIDE: Record<string, { title: string; body: string }> = {
-  murim: { title: "Cultivation", body: "Fights, training and exploring give EXP. When you have the amount your Dungeon Master asks, you or the Dungeon Master spend it to break through 12 realms, each with Early, Middle, Late and Peak." },
-  onepiece: { title: "Level and bounty", body: "Fights, training and exploring give EXP. You or the Dungeon Master spend it to level up, for the amount the Dungeon Master asks. The bounty is set by the Dungeon Master as your name spreads." },
-  dragonball: { title: "Power level", body: "Every fight raises the power level by a tenth; training and exploring add to it too. Reach the power level the Dungeon Master asks and you or the Dungeon Master level up. The power level is kept, never spent." },
-  transformers: { title: "Power", body: "A bot's power is the Energon it holds, the parts built into its body and what fights and exploring add. Reach the power the Dungeon Master asks and level up. Energon and parts are kept, never spent." },
-  dnd5e: { title: "Levels 1 to 20", body: "Fights and play give EXP. You or the Dungeon Master spend it to gain a level and a hit die, for the amount the Dungeon Master asks; the proficiency bonus rises every four levels." },
+  murim: { title: "Cultivation", body: "Fights (harder ones give more), training, exploring and other deeds give EXP. When you have the amount your Dungeon Master asks, you or the Dungeon Master spend it to break through 12 realms, each with Early, Middle, Late and Peak." },
+  onepiece: { title: "Level and bounty", body: "Fights (harder ones give more), training, exploring and other deeds give EXP. You or the Dungeon Master spend it to level up, for the amount the Dungeon Master asks. The bounty is set by the Dungeon Master as your name spreads." },
+  dragonball: { title: "Power level", body: "Every fight raises the power level, the harder the fight the more; training, exploring and other deeds add to it too. Reach the power level the Dungeon Master asks and you or the Dungeon Master level up. The power level is kept, never spent." },
+  transformers: { title: "Power", body: "A bot's power is the Energon it holds, the parts built into its body and what fights (harder ones give more), exploring and other deeds add. Reach the power the Dungeon Master asks and level up. Energon and parts are kept, never spent." },
+  dnd5e: { title: "Levels 1 to 20", body: "Fights (harder ones give more), exploring and other deeds give EXP. You or the Dungeon Master spend it to gain a level and a hit die, for the amount the Dungeon Master asks; the proficiency bonus rises every four levels." },
 };

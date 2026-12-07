@@ -137,10 +137,10 @@ describe("levelling up", () => {
     const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };
     expect(fightPowerGain(0)).toBe(10);
     expect(fightPowerGain(9000)).toBe(900);
-    expect(afterFight("dragonball", base)).toEqual({ power: 10 });
+    expect(afterFight("dragonball", base)).toMatchObject({ power: 10 });
     expect(powerLevelNeeded(2)).toBe(powerLevelNeeded(1) * 10);
     // Enough for level 2, but the fight only adds: the step is taken by hand.
-    expect(afterFight("dragonball", { ...base, power: 95 })).toEqual({ power: 105 });
+    expect(afterFight("dragonball", { ...base, power: 95 })).toMatchObject({ power: 105 });
     // Training and exploring count toward the power level.
     expect(levelPlan("dragonball", { ...base, power: 95, growth: { exp: 5 } })).toMatchObject({ unit: "Power Level", have: 100, cost: 100, ready: true, spends: false });
     expect(levelPlan("dragonball", { ...base, power: 99 })).toMatchObject({ have: 99, ready: false });
@@ -152,6 +152,32 @@ describe("levelling up", () => {
     for (const game of ["murim", "onepiece", "transformers", "dnd5e", "custom"]) {
       expect(afterFight(game, base)).toEqual({ growth: expect.objectContaining({ exp: 100 }) });
     }
+  });
+
+  it("gives more for a harder fight, in each game's own measure, and notes what was gained", async () => {
+    const { FIGHT_DIFFICULTIES, afterFight, fightGain, gainUnit } = await import("@/lib/leveling");
+    const base = { realm: 1, stage: 1, power: 1000, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };
+    for (const game of ["murim", "onepiece", "dragonball", "transformers", "dnd5e", "custom"]) {
+      const gains = FIGHT_DIFFICULTIES.map((d) => fightGain(game, base, d.key));
+      expect([...gains].sort((a, b) => a - b)).toEqual(gains);
+      expect(new Set(gains).size).toBe(gains.length);
+    }
+    // Only Dragon Ball has a power level and only a Transformer has power.
+    expect(["murim", "onepiece", "dragonball", "transformers", "dnd5e", "custom"].map(gainUnit)).toEqual(["EXP", "EXP", "Power Level", "Power", "EXP", "EXP"]);
+    const hard = afterFight("dragonball", base, "hard", "2026-12-07T00:00:00Z");
+    expect(hard.power).toBe(1200);
+    expect(hard.growth).toMatchObject({ exp: 0, fights: 1, log: [{ what: "Hard fight", amount: 200, unit: "Power Level" }] });
+    expect(afterFight("murim", base, "deadly").growth).toMatchObject({ exp: 10, fights: 1, log: [{ what: "Deadly fight", amount: 10, unit: "EXP" }] });
+  });
+
+  it("counts other deeds toward the next level in every game", async () => {
+    const { afterDeed, levelPlan } = await import("@/lib/leveling");
+    const base = { realm: 1, stage: 1, power: 90, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };
+    const quest = afterDeed("dragonball", base, "Finished a quest", 10);
+    expect(quest.growth).toMatchObject({ exp: 10, log: [{ what: "Finished a quest", amount: 10, unit: "Power Level" }] });
+    expect(levelPlan("dragonball", { ...base, ...quest })).toMatchObject({ have: 100, ready: true });
+    expect(levelPlan("onepiece", { ...base, ...afterDeed("onepiece", { growth: { exp: 95 } }, "Made a discovery", 5) })).toMatchObject({ unit: "EXP", have: 100, ready: true });
+    expect(afterDeed("murim", base, "x", -5).growth.exp).toBe(1);
   });
 
   it("spends EXP on a level-up but never takes power level, Energon or parts away", async () => {

@@ -8,6 +8,7 @@ import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  campaignQuery,
   combatantsQuery,
   locationsQuery,
   missionsQuery,
@@ -18,6 +19,8 @@ import {
 } from "@/lib/data";
 import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { abilityMod, applyDelta, clamp, rollDice } from "@/lib/game";
+import { gameOf, locationKinds } from "@/lib/games";
+import { FIGHT_DIFFICULTIES, type FightDifficulty } from "@/lib/leveling";
 import { recordFight } from "@/lib/leveling.functions";
 
 type Result = { error: { message: string } | null };
@@ -185,6 +188,8 @@ export function MissionsPanel({ campaignId, isDm }: { campaignId: string; isDm: 
 export function AtlasPanel({ campaignId, isDm }: { campaignId: string; isDm: boolean }) {
   const locations = useQuery(locationsQuery(campaignId));
   const write = useCampaignWrite(campaignId);
+  // Kinds of place follow the campaign's own game: a sect belongs to Murim only.
+  const theme = gameOf(useQuery(campaignQuery(campaignId)).data?.system_id ?? null, useSystems()).theme;
 
   const add = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -237,7 +242,7 @@ export function AtlasPanel({ campaignId, isDm }: { campaignId: string; isDm: boo
           <input name="name" required aria-label="Location name" placeholder="Location name" className="field" />
           <input name="region" aria-label="Region" placeholder="Region" className="field" />
           <select name="kind" aria-label="Location kind" className="field">
-            {["City", "Sect", "Wilderness", "Dungeon", "Ruin", "Stronghold"].map((k) => (
+            {locationKinds(theme).map((k) => (
               <option key={k}>{k}</option>
             ))}
           </select>
@@ -265,6 +270,7 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
   const queryClient = useQueryClient();
   const fought = useServerFn(recordFight);
   const [amount, setAmount] = useState(5);
+  const [difficulty, setDifficulty] = useState<FightDifficulty>("even");
   const list = combatants.data ?? [];
   const byId = new Map(characters.map((c) => [c.id, c]));
   const inFight = new Set(list.map((c) => c.character_id));
@@ -297,7 +303,7 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
     const fighters = list.flatMap((c) => (c.character_id ? [c.character_id] : []));
     if (fighters.length > 0) {
       try {
-        const res = await fought({ data: { characterIds: fighters } });
+        const res = await fought({ data: { characterIds: fighters, difficulty } });
         if (res.recorded > 0) toast.success(`Fight recorded for ${res.recorded} character${res.recorded === 1 ? "" : "s"}.`);
         await queryClient.invalidateQueries({ queryKey: ["campaign-characters", campaignId] });
       } catch {
@@ -342,6 +348,18 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
               <Button onClick={nextTurn} disabled={list.length === 0}>
                 Next turn
               </Button>
+              <select
+                aria-label="How hard the fight was"
+                className="field w-auto"
+                value={difficulty}
+                onChange={(e) => setDifficulty(FIGHT_DIFFICULTIES.find((d) => d.key === e.target.value)?.key ?? "even")}
+              >
+                {FIGHT_DIFFICULTIES.map((d) => (
+                  <option key={d.key} value={d.key}>
+                    {d.label} fight
+                  </option>
+                ))}
+              </select>
               <Button variant="outline" onClick={() => void endCombat()}>
                 End combat
               </Button>

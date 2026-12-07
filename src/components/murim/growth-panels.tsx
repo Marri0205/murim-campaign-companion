@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
-import type { SheetRules } from "@/hooks/use-systems";
+import { themeOf, type SheetRules } from "@/hooks/use-systems";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
   ALIGNMENTS,
@@ -32,13 +32,14 @@ import {
   addExp,
   comprehendedTechnique,
   comprehension,
+  logGain,
   practise,
   toGrowth,
   type Growth,
   type TrainingKind,
 } from "@/lib/growth";
-import { fightPowerGain, levelPlan } from "@/lib/leveling";
-import { levelUp, recordFight } from "@/lib/leveling.functions";
+import { gainUnit, levelPlan } from "@/lib/leveling";
+import { levelUp } from "@/lib/leveling.functions";
 import { POWER_MAX, roleScore, spellNumbers } from "@/lib/power";
 
 type Save = (patch: CharacterPatch) => Promise<void>;
@@ -127,9 +128,8 @@ function insightBonus(c: Character, rules: SheetRules) {
 function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
   const queryClient = useQueryClient();
   const raise = useServerFn(levelUp);
-  const fought = useServerFn(recordFight);
   const [busy, setBusy] = useState(false);
-  const theme = rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim";
+  const theme = themeOf(rules);
   const plan = levelPlan(theme, c, Math.floor((roleScore(rules.stats, "constitution") - 10) / 2));
   const verb = plan.title === "Cultivation" ? "Break through" : "Level up";
   const refresh = () =>
@@ -146,19 +146,6 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
       await refresh();
     } catch {
       toast.error("The level-up could not be saved. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fight = async () => {
-    setBusy(true);
-    try {
-      const res = await fought({ data: { characterIds: [c.id] } });
-      if (res.recorded > 0) toast.success("Fight recorded: the power level rose. Level up when you have reached the amount needed.");
-      else toast.error("Only the Dungeon Master records fights inside a campaign.");
-      await refresh();
-    } catch {
-      toast.error("The fight could not be recorded. Try again.");
     } finally {
       setBusy(false);
     }
@@ -187,15 +174,10 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
                 {verb}
               </Button>
             ) : null}
-            {theme === "dragonball" && canEditCore ? (
-              <Button variant="secondary" disabled={busy} onClick={() => void fight()}>
-                Fought (+{fightPowerGain(plan.have).toLocaleString("en-US")} power level)
-              </Button>
-            ) : null}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
             {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""} The level never rises by itself: the player or the Dungeon Master takes the step.
-            {theme === "dragonball" ? " Inside a campaign the Dungeon Master records each fight, and ending combat records it for everyone who fought." : ""}
+            {" "}Fights and other rewards are recorded in the Fighting tab.
           </p>
           {canEditCore ? (
             <form onSubmit={setNeeded} className="mt-4 border-t border-border pt-3">
@@ -240,6 +222,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
   // Dragon Ball and Transformers level by their own power, so EXP has no use there and is not shown.
   const levelsByPower = rules.power.kind === "power-level" || rules.power.kind === "upgrades";
   const insight = insightBonus(c, rules);
+  const unit = gainUnit(themeOf(rules));
 
   const train = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -247,7 +230,8 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
     const name = String(f.get("name") ?? "").trim();
     const reps = Math.min(MAX_REPS, Math.max(1, Math.floor(Number(f.get("reps")) || 1)));
     if (!name) return;
-    const next = practise(g, { name, intent: String(f.get("intent") ?? ""), reps }, newId);
+    const trained = practise(g, { name, intent: String(f.get("intent") ?? ""), reps }, newId);
+    const next = logGain(trained, `Practised ${name}`, trained.exp - g.exp, unit, new Date().toISOString());
     void write(next);
     const m = next.masteries.find((x) => x.name.toLowerCase() === name.toLowerCase());
     toast.success(`${name}: ${m?.percent ?? 0}% mastery`, { description: `+${next.exp - g.exp} EXP` });
@@ -270,13 +254,8 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
           {levelsByPower ? "+" : ""}{g.exp.toLocaleString()} <span className="text-base text-muted-foreground">{levelsByPower ? rules.power.title : "EXP"}</span>
         </p>
         {canEdit ? (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {rules.power.kind === "power-level" ? null : (
-              <Button variant="secondary" onClick={() => void write(addExp(g, EXP_FOR.fight))}>
-                Fought (+{EXP_FOR.fight})
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => void write(addExp(g, EXP_FOR.explore))}>
+          <div className="mt-3">
+            <Button variant="secondary" onClick={() => void write(logGain(addExp(g, EXP_FOR.explore), "Explored", EXP_FOR.explore, unit, new Date().toISOString()))}>
               Explored (+{EXP_FOR.explore})
             </Button>
           </div>
@@ -285,7 +264,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
           {levelsByPower
             ? `This is added to the ${rules.power.title.toLowerCase()} and is never taken away by levelling up. It comes slowly from`
             : "EXP comes slowly from everything:"}{" "}
-          training, fighting, exploring, using an ability (+{EXP_FOR.technique}) or equipping gear (+{EXP_FOR.equip}).
+          training, fighting (in the Fighting tab), exploring, other deeds, using an ability (+{EXP_FOR.technique}) or equipping gear (+{EXP_FOR.equip}).
         </p>
       </Panel>
 

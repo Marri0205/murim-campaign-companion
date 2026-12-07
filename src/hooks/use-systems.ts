@@ -61,6 +61,11 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
   };
 }
 
+/** The game a sheet belongs to, as the key the rules use: a built-in game's theme, "custom" or "murim". */
+export function themeOf(rules: SheetRules) {
+  return rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim";
+}
+
 export function useSystems() {
   return useQuery(systemsQuery()).data;
 }

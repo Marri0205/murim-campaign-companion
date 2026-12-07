@@ -78,3 +78,15 @@ export function abilityWords(theme: string | null | undefined, energyLabel: stri
     }
   );
 }
+
+const OWN_PLACES: Record<string, readonly string[]> = {
+  murim: ["Sect"],
+  onepiece: ["Island", "Ship"],
+  dragonball: ["Planet"],
+  transformers: ["Base"],
+  dnd5e: ["Temple"],
+};
+/** Kinds of place a campaign can list: the shared ones plus the game's own (only Murim has sects). */
+export function locationKinds(theme: string | null | undefined): string[] {
+  return ["City", ...(OWN_PLACES[theme ?? "murim"] ?? []), "Wilderness", "Dungeon", "Ruin", "Stronghold"];
+}
