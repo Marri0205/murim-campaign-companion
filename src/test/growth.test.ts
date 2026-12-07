@@ -36,7 +36,7 @@ describe("growing by doing", () => {
   });
 
   it("lets a cultivator comprehend a space attack only with intent, full mastery and enough insight", () => {
-    const cut = { id: "m", name: "Cutting the air", intent: "cut space", percent: 100, reps: 400_000, learned: false };
+    const cut = { id: "m", kind: "skill" as const, name: "Cutting the air", intent: "cut space", percent: 100, reps: 400_000, learned: false };
     expect(comprehension(cut, INSIGHT_NEEDED, true).ok).toBe(true);
     expect(comprehension(cut, INSIGHT_NEEDED - 1, true).ok).toBe(false);
     expect(comprehension({ ...cut, percent: 99 }, 9, true).ok).toBe(false);

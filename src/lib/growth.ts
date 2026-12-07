@@ -3,8 +3,19 @@
 import type { Technique } from "@/lib/game";
 import { toRewards, type Rewards } from "@/lib/rewards";
 
+export const MASTERY_KINDS = [
+  { key: "skill", label: "Skill" },
+  { key: "weapon", label: "Weapon" },
+  { key: "armor", label: "Armor" },
+  { key: "style", label: "Fighting style" },
+] as const;
+export type MasteryKind = (typeof MASTERY_KINDS)[number]["key"];
+export const toMasteryKind = (v: unknown): MasteryKind => MASTERY_KINDS.find((k) => k.key === v)?.key ?? "skill";
+
 export type Mastery = {
   id: string;
+  /** What kind of thing is mastered: a specific weapon, a kind of armor, a fighting style, or anything else. */
+  kind: MasteryKind;
   /** What is being practised, e.g. "Lumberjacking" or "Iron sword". */
   name: string;
   /** What the character is trying to achieve with it, e.g. "Cut space". Empty when there is none. */
@@ -91,7 +102,7 @@ export function toGrowth(raw: unknown): Growth {
       const name = str(x["name"], 60);
       const id = str(x["id"], 60);
       if (!name || !id) return [];
-      return [{ id, name, intent: str(x["intent"], 120), percent: round1(num(x["percent"], 100)), reps: Math.round(num(x["reps"], 1e12)), learned: x["learned"] === true }];
+      return [{ id, kind: toMasteryKind(x["kind"]), name, intent: str(x["intent"], 120), percent: round1(num(x["percent"], 100)), reps: Math.round(num(x["reps"], 1e12)), learned: x["learned"] === true }];
     }).slice(0, 200),
     training: { armor: list(t["armor"]), weapons: list(t["weapons"]), tools: list(t["tools"]), languages: list(t["languages"]) },
   };
@@ -142,13 +153,13 @@ export function addExp(g: Growth, amount: number): Growth {
 }
 
 /** Raise the mastery with this name (creating it when new) and add EXP. */
-export function touchMastery(g: Growth, name: string, percent: number, exp: number, newId: () => string, intent = "", reps = 0): Growth {
+export function touchMastery(g: Growth, name: string, percent: number, exp: number, newId: () => string, intent = "", reps = 0, kind?: MasteryKind): Growth {
   const clean = name.trim().slice(0, 60);
   if (!clean) return g;
   const found = g.masteries.find((m) => sameName(m.name, clean));
   const next: Mastery = found
-    ? { ...found, percent: masteryAfter(found.percent, percent), reps: found.reps + reps, intent: intent.trim().slice(0, 120) || found.intent }
-    : { id: newId(), name: clean, intent: intent.trim().slice(0, 120), percent: masteryAfter(0, percent), reps, learned: false };
+    ? { ...found, percent: masteryAfter(found.percent, percent), reps: found.reps + reps, intent: intent.trim().slice(0, 120) || found.intent, kind: kind ?? found.kind }
+    : { id: newId(), kind: kind ?? "skill", name: clean, intent: intent.trim().slice(0, 120), percent: masteryAfter(0, percent), reps, learned: false };
   return addExp({ ...g, masteries: found ? g.masteries.map((m) => (m.id === found.id ? next : m)) : [...g.masteries, next] }, exp);
 }
 
@@ -157,12 +168,12 @@ export function touchMastery(g: Growth, name: string, percent: number, exp: numb
  * training session: the session gives that much for every step `practiceExp` counts, so training always gives
  * a little, more for more repetitions, and the Dungeon Master decides how much.
  */
-export function practise(g: Growth, session: { name: string; intent: string; reps: number }, newId: () => string, rate = 1): Growth {
+export function practise(g: Growth, session: { name: string; intent: string; reps: number; kind?: MasteryKind }, newId: () => string, rate = 1): Growth {
   const reps = Math.min(MAX_REPS, Math.max(0, Math.floor(session.reps) || 0));
   if (reps === 0) return g;
   const existing = g.masteries.find((m) => sameName(m.name, session.name));
   const hasIntent = Boolean(session.intent.trim() || existing?.intent);
-  return touchMastery(g, session.name, practiceGain(reps, hasIntent), Math.round(practiceExp(reps) * Math.max(0, rate)), newId, session.intent, reps);
+  return touchMastery(g, session.name, practiceGain(reps, hasIntent), Math.round(practiceExp(reps) * Math.max(0, rate)), newId, session.intent, reps, session.kind);
 }
 
 /**

@@ -240,6 +240,19 @@ export const tokensQuery = (campaignId: string) =>
     },
   });
 
+export type NpcFate = Tables<"npc_fates">;
+
+/** Every NPC killed or knocked out in the campaign, newest first. */
+export const npcFatesQuery = (campaignId: string) =>
+  queryOptions({
+    queryKey: ["campaign", campaignId, "npc-fates"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("npc_fates").select("*").eq("campaign_id", campaignId).order("created_at", { ascending: false }).limit(100);
+      fail(error);
+      return data ?? [];
+    },
+  });
+
 export const npcsQuery = (campaignId: string) =>
   queryOptions({
     queryKey: ["campaign", campaignId, "npcs"],

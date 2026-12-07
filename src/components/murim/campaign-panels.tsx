@@ -10,15 +10,21 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   campaignQuery,
   combatantsQuery,
+  npcFatesQuery,
+  npcsQuery,
   locationsQuery,
   missionsQuery,
   updateCharacter,
   type Campaign,
   type Character,
   type Combatant,
+  type Npc,
 } from "@/lib/data";
-import { rulesFor, useSystems } from "@/hooks/use-systems";
-import { abilityMod, applyDelta, clamp, rollDice } from "@/lib/game";
+import { turnState } from "@/lib/combat";
+import { fateLabel, felled, toNpcSheet, npcStat, type FateOutcome } from "@/lib/npc";
+import { combatNumbers } from "@/lib/power";
+import { gameSheet, rulesFor, useSystems } from "@/hooks/use-systems";
+import { applyDelta, clamp, formatMod, rollDice } from "@/lib/game";
 import { gameOf, locationKinds } from "@/lib/games";
 import { FIGHT_DIFFICULTIES } from "@/lib/leveling";
 import type { FightDifficulty } from "@/lib/rewards";
@@ -264,9 +270,13 @@ export function AtlasPanel({ campaignId, isDm }: { campaignId: string; isDm: boo
   );
 }
 
-export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign; characters: Character[]; isDm: boolean }) {
+export function CombatPanel({ campaign, characters, isDm, userId }: { campaign: Campaign; characters: Character[]; isDm: boolean; userId: string }) {
   const campaignId = campaign.id;
   const combatants = useQuery(combatantsQuery(campaignId));
+  const systems = useSystems();
+  // NPC details are the Dungeon Master's alone: nobody else asks for them.
+  const npcs = useQuery({ ...npcsQuery(campaignId), enabled: isDm });
+  const game = gameSheet(systems?.find((x) => x.id === campaign.system_id) ?? null);
   const write = useCampaignWrite(campaignId);
   const queryClient = useQueryClient();
   const fought = useServerFn(recordFight);
@@ -274,10 +284,22 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
   const [difficulty, setDifficulty] = useState<FightDifficulty>("even");
   /** The Dungeon Master's own amount for this fight; empty uses the amount set for its difficulty. */
   const [ownAmount, setOwnAmount] = useState("");
-  const list = combatants.data ?? [];
+  /** Who struck the blow, for the record of deaths and knockouts. */
+  const [by, setBy] = useState("");
+  const fates = useQuery(npcFatesQuery(campaignId));
   const byId = new Map(characters.map((c) => [c.id, c]));
+  const turn = turnState(combatants.data ?? [], campaign.combat_turn);
+  const list = turn.order;
   const inFight = new Set(list.map((c) => c.character_id));
+  const npcsInFight = new Set(list.map((c) => c.npc_id));
   const available = characters.filter((c) => !inFight.has(c.id));
+  const freeNpcs = (npcs.data ?? []).filter((n) => !npcsInFight.has(n.id));
+  const mine = (c: Combatant | undefined) => Boolean(c?.character_id && byId.get(c.character_id)?.owner_id === userId);
+  /** Initiative bonus from the stat that plays Dexterity in this campaign's game. */
+  const initiativeOf = (c: Character) => {
+    const rules = rulesFor(c, systems);
+    return combatNumbers(rules.stats, rules.power.level).initiative;
+  };
 
   const vitals = (c: Combatant) => {
     const ch = c.character_id ? byId.get(c.character_id) : undefined;
@@ -293,12 +315,10 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
   const setCombat = (patch: Partial<Pick<Campaign, "combat_active" | "combat_round" | "combat_turn">>) =>
     write(supabase.from("campaigns").update(patch).eq("id", campaignId));
 
+  /** Ends the current turn. The database allows it for the Dungeon Master and for the player whose turn it is. */
   const nextTurn = () => {
     if (list.length === 0) return;
-    const index = list.findIndex((c) => c.id === campaign.combat_turn);
-    const next = list[(index + 1) % list.length];
-    const wrapped = index >= 0 && index + 1 >= list.length;
-    void setCombat({ combat_turn: next?.id ?? null, combat_round: campaign.combat_round + (wrapped ? 1 : 0) });
+    void write(supabase.rpc("end_turn", { _campaign_id: campaignId }));
   };
 
   const endCombat = async () => {
@@ -328,9 +348,32 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
     void write(supabase.from("combatants").insert({ campaign_id: campaignId, name, hp, max_hp: hp, initiative: clamp(Number(f.get("initiative")), -20, 99) }));
   };
 
-  const addCharacter = (c: Character) => {
-    const r = rollDice({ count: 1, sides: 20, modifier: abilityMod(c.dexterity) });
-    void write(supabase.from("combatants").insert({ campaign_id: campaignId, character_id: c.id, name: c.name, initiative: r.total, hp: c.hp, max_hp: c.max_hp }));
+  const entry = (c: Character) => {
+    const r = rollDice({ count: 1, sides: 20, modifier: initiativeOf(c) });
+    return { campaign_id: campaignId, character_id: c.id, name: c.name, initiative: r.total, hp: c.hp, max_hp: c.max_hp };
+  };
+  const addCharacter = (c: Character) => void write(supabase.from("combatants").insert(entry(c)));
+  const addEveryone = () => void write(supabase.from("combatants").insert(available.map(entry)));
+
+  const addNpc = (n: Npc) => {
+    const sheet = toNpcSheet(n.sheet);
+    const stats = game.stats.map((st) => ({ label: st.label, value: npcStat(sheet, st.key) }));
+    const r = rollDice({ count: 1, sides: 20, modifier: combatNumbers(stats, sheet.level).initiative });
+    void write(supabase.from("combatants").insert({ campaign_id: campaignId, npc_id: n.id, name: n.name, initiative: r.total, hp: sheet.hp, max_hp: sheet.maxHp }));
+  };
+
+  /** An enemy or NPC goes down: it is written into the campaign's record and leaves the battle. */
+  const fell = async (c: Combatant, outcome: FateOutcome) => {
+    await write(supabase.from("npc_fates").insert({ campaign_id: campaignId, npc_id: c.npc_id, npc_name: c.name, outcome, by_name: by, round: campaign.combat_round }));
+    const npc = (npcs.data ?? []).find((n) => n.id === c.npc_id);
+    if (npc) await write(supabase.from("npcs").update({ sheet: felled(toNpcSheet(npc.sheet), outcome) as never }).eq("id", npc.id));
+    if (campaign.combat_turn === c.id) await write(supabase.rpc("end_turn", { _campaign_id: campaignId }));
+    await write(supabase.from("combatants").delete().eq("id", c.id));
+  };
+
+  const setInitiative = (c: Combatant, value: number) => {
+    if (!Number.isFinite(value) || value === c.initiative) return;
+    void write(supabase.from("combatants").update({ initiative: clamp(Math.round(value), -20, 99) }).eq("id", c.id));
   };
 
   return (
@@ -350,7 +393,7 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
           {campaign.combat_active ? (
             <>
               <Button onClick={nextTurn} disabled={list.length === 0}>
-                Next turn
+                {turn.current ? "Next turn" : "Begin first turn"}
               </Button>
               <select
                 aria-label="How hard the fight was"
@@ -379,6 +422,29 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
         </div>
       ) : null}
 
+      {campaign.combat_active && list.length > 0 ? (
+        <div data-testid="turn-banner" className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-gold/50 bg-accent/30 p-3">
+          <div className="min-w-0">
+            <p className="truncate font-display text-lg text-gold">
+              {turn.current ? (mine(turn.current) ? `Your turn: ${vitals(turn.current).name}` : `${vitals(turn.current).name}'s turn`) : "Initiative is rolled. Waiting for the first turn."}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              Round {campaign.combat_round}
+              {turn.next ? ` · ${turn.current ? "Up next" : "First to act"}: ${vitals(turn.next).name}` : ""}
+            </p>
+          </div>
+          {!isDm && mine(turn.current) ? (
+            <Button className="shrink-0" onClick={nextTurn}>
+              End my turn
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <p className="mb-3 text-xs text-muted-foreground">
+        Everyone rolls initiative (a d20 plus their initiative bonus) when they join the battle. The highest acts first, then down the order; after the last one a new round begins.
+        {isDm ? " You can end any turn; a player can end only their own." : " End your turn when you have acted; the Dungeon Master can also move it on."}
+      </p>
+
       {campaign.combat_active && list.length === 0 ? <EmptyNote>No one has joined the battle yet.</EmptyNote> : null}
       {!campaign.combat_active && !isDm ? <EmptyNote>The Dungeon Master has not started a battle.</EmptyNote> : null}
 
@@ -389,13 +455,25 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
           return (
             <li key={c.id} className={`rounded-md border p-3 ${active ? "border-gold bg-accent/40" : "border-border bg-background/50"}`}>
               <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border font-display tabular-nums text-gold" aria-label={`Initiative ${c.initiative}`}>
-                  {c.initiative}
-                </span>
+                {isDm ? (
+                  <input
+                    key={c.initiative}
+                    type="number"
+                    aria-label={`Initiative of ${v.name}`}
+                    defaultValue={c.initiative}
+                    className="field h-9 w-14 shrink-0 px-1 text-center font-display tabular-nums text-gold"
+                    onBlur={(e) => setInitiative(c, Number(e.currentTarget.value))}
+                  />
+                ) : (
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border font-display tabular-nums text-gold" aria-label={`Initiative ${c.initiative}`}>
+                    {c.initiative}
+                  </span>
+                )}
                 <div className="min-w-0">
                   <p className="truncate">
                     {v.name}
-                    {c.character_id ? null : <span className="ml-2 text-xs text-crimson">Enemy</span>}
+                    {c.character_id ? null : <span className="ml-2 text-xs text-crimson">{c.npc_id ? "NPC" : "Enemy"}</span>}
+                    {mine(c) ? <span className="ml-2 text-xs text-muted-foreground">You</span> : null}
                     {active ? <span className="ml-2 text-xs text-gold">Acting</span> : null}
                   </p>
                   <Meter value={v.hp} max={v.max} tone="hp" label={`${v.name} HP`} />
@@ -412,6 +490,24 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
                   <Button size="sm" variant="secondary" onClick={() => hit(c, amount)}>
                     Heal {amount}
                   </Button>
+                  {c.character_id ? null : (
+                    <>
+                      <select aria-label={`Who brought ${v.name} down`} className="field h-8 w-32 text-xs" value={by} onChange={(e) => setBy(e.target.value)}>
+                        <option value="">By (nobody named)</option>
+                        {list.filter((x) => x.id !== c.id).map((x) => (
+                          <option key={x.id} value={vitals(x).name}>
+                            {vitals(x).name}
+                          </option>
+                        ))}
+                      </select>
+                      <Button size="sm" variant="outline" onClick={() => void fell(c, "knocked_out")}>
+                        Knocked out
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => void fell(c, "killed")}>
+                        Killed
+                      </Button>
+                    </>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => void write(supabase.from("combatants").delete().eq("id", c.id))}>
                     <Trash2 /> Remove
                   </Button>
@@ -427,12 +523,35 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
           {available.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase tracking-wider text-muted-foreground">Roll initiative for</span>
+              {available.length > 1 ? (
+                <Button size="sm" onClick={addEveryone}>
+                  Everyone
+                </Button>
+              ) : null}
               {available.map((c) => (
                 <Button key={c.id} size="sm" variant="outline" onClick={() => addCharacter(c)}>
-                  {c.name}
+                  {c.name} ({formatMod(initiativeOf(c))})
                 </Button>
               ))}
             </div>
+          ) : null}
+          {freeNpcs.length > 0 ? (
+            <select
+              aria-label="Add an NPC to the battle"
+              className="field"
+              value=""
+              onChange={(e) => {
+                const n = freeNpcs.find((x) => x.id === e.target.value);
+                if (n) addNpc(n);
+              }}
+            >
+              <option value="">Add one of your NPCs (rolls its initiative)…</option>
+              {freeNpcs.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.name}
+                </option>
+              ))}
+            </select>
           ) : null}
           <form onSubmit={addEnemy} className="grid gap-2 sm:grid-cols-4">
             <input name="name" required aria-label="Enemy name" placeholder="Enemy name" className="field sm:col-span-1" />
@@ -444,6 +563,33 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
           </form>
         </div>
       ) : null}
+
+      <div className="mt-4 border-t border-border pt-4" data-testid="npc-fates">
+        <h3 className="text-xs uppercase tracking-wider text-muted-foreground">Deaths and knockouts</h3>
+        {(fates.data ?? []).length === 0 ? <p className="mt-1 text-sm text-muted-foreground">No NPC has fallen yet.</p> : null}
+        <ul className="mt-2 space-y-1.5">
+          {(fates.data ?? []).map((x) => (
+            <li key={x.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md bg-background/50 px-3 py-2 text-sm">
+              <div className="min-w-0">
+                <p className="truncate">
+                  <span className={x.outcome === "killed" ? "text-crimson" : "text-gold"}>{fateLabel(x.outcome)}</span> · {x.npc_name}
+                  {x.by_name ? <span className="text-muted-foreground"> by {x.by_name}</span> : null}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {new Date(x.created_at).toLocaleString()}
+                  {x.round ? ` · round ${x.round}` : ""}
+                  {x.note ? ` · ${x.note}` : ""}
+                </p>
+              </div>
+              {isDm ? (
+                <Button size="icon" variant="ghost" aria-label={`Remove the record of ${x.npc_name}`} onClick={() => void write(supabase.from("npc_fates").delete().eq("id", x.id))}>
+                  <Trash2 />
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </div>
     </Panel>
   );
 }

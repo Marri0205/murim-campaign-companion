@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyNote, Panel, RouteError, RouteNotFound } from "@/components/murim/bits";
+import { GroupTraining } from "@/components/murim/group-training";
 import { AtlasPanel, CombatPanel, MissionsPanel, PartyList } from "@/components/murim/campaign-panels";
 import { CharacterSheet } from "@/components/murim/character-sheet";
 import { DiceRoller } from "@/components/murim/dice-roller";
@@ -202,6 +203,7 @@ function DmDashboard() {
           <TabsTrigger value="party">Party</TabsTrigger>
           <TabsTrigger value="map">Map</TabsTrigger>
           <TabsTrigger value="npcs">NPCs</TabsTrigger>
+          <TabsTrigger value="training">Training</TabsTrigger>
           <TabsTrigger value="story">Story</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="rewards">Rewards</TabsTrigger>
@@ -222,7 +224,10 @@ function DmDashboard() {
           <MapPanel campaignId={id} characters={party} userId={user.id} isDm theme={game.theme} />
         </TabsContent>
         <TabsContent value="npcs">
-          <NpcPanel campaignId={id} characters={party} />
+          <NpcPanel campaignId={id} characters={party} system={systems?.find((x) => x.id === campaign.system_id) ?? null} />
+        </TabsContent>
+        <TabsContent value="training">
+          <GroupTraining campaign={campaign} characters={party} theme={game.theme} />
         </TabsContent>
         <TabsContent value="story">
           <StoryPanel campaignId={id} isDm />
@@ -260,11 +265,36 @@ function DmDashboard() {
           <AtlasPanel campaignId={id} isDm />
         </TabsContent>
         <TabsContent value="combat">
-          <CombatPanel campaign={campaign} characters={party} isDm />
+          <CombatPanel campaign={campaign} characters={party} isDm userId={user.id} />
         </TabsContent>
         <TabsContent value="dice">
           <Panel title="Dungeon Master dice" hanzi="骰">
-            <DiceRoller userId={user.id} campaignId={id} roller="Dungeon Master" />
+            <label className="mb-3 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                aria-label="Players can see my rolls"
+                checked={campaign.dm_rolls_visible}
+                onChange={async (e) => {
+                  const { error } = await supabase.from("campaigns").update({ dm_rolls_visible: e.target.checked }).eq("id", id);
+                  if (error) toast.error("That could not be saved.");
+                  await queryClient.invalidateQueries({ queryKey: ["campaign", id] });
+                }}
+              />
+              Players can see my rolls
+            </label>
+            <p className="mb-3 text-xs text-muted-foreground">
+              While this is off, everything you roll in this campaign stays hidden from the players. Press Show on a single roll to reveal just that one.
+            </p>
+            <DiceRoller
+              userId={user.id}
+              campaignId={id}
+              roller="Dungeon Master"
+              onShowRoll={async (roll, hidden) => {
+                const { error } = await supabase.from("dice_rolls").update({ hidden }).eq("id", roll.id);
+                if (error) toast.error("That could not be saved.");
+                await queryClient.invalidateQueries({ queryKey: ["campaign", id, "rolls"] });
+              }}
+            />
           </Panel>
         </TabsContent>
         <TabsContent value="players">

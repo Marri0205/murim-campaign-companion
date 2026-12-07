@@ -54,7 +54,7 @@ export function useRoller(opts: { userId: string; campaignId: string | null; rol
   };
 }
 
-export function RollFeed({ rolls }: { rolls: DiceRoll[] }) {
+export function RollFeed({ rolls, onShow }: { rolls: DiceRoll[]; /** Dungeon Master only: show a hidden roll to the players, or hide it again. */ onShow?: ((roll: DiceRoll, hidden: boolean) => void) | undefined }) {
   if (rolls.length === 0) return <EmptyNote>No rolls yet.</EmptyNote>;
   return (
     <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1 text-sm">
@@ -64,12 +64,20 @@ export function RollFeed({ rolls }: { rolls: DiceRoll[] }) {
             <p className="truncate">
               <span className="text-gold">{r.roller || "Someone"}</span>
               {r.label ? <span className="text-muted-foreground"> · {r.label}</span> : null}
+              {r.hidden ? <span className="ml-2 rounded-sm border border-border px-1 text-xs text-muted-foreground">Hidden from players</span> : null}
             </p>
             <p className="truncate text-xs text-muted-foreground">
               {r.expression} {r.detail}
             </p>
           </div>
-          <span className="shrink-0 font-display text-xl tabular-nums">{r.total}</span>
+          <span className="flex shrink-0 items-center gap-2">
+            {onShow && r.campaign_id ? (
+              <Button size="sm" variant="ghost" onClick={() => onShow(r, !r.hidden)}>
+                {r.hidden ? "Show" : "Hide"}
+              </Button>
+            ) : null}
+            <span className="font-display text-xl tabular-nums">{r.total}</span>
+          </span>
         </li>
       ))}
     </ul>
@@ -85,7 +93,10 @@ export function DiceRoller({
   load = encumbrance(0, 10),
   characterId,
   trained,
+  onShowRoll,
 }: {
+  /** Dungeon Master only: lets a hidden roll be shown to the players. */
+  onShowRoll?: ((roll: DiceRoll, hidden: boolean) => void) | undefined;
   /** The character's proficient and half-proficient saves and skills; with it, saving throws are offered too. */
   trained?: Proficiencies | undefined;
   userId: string;
@@ -301,7 +312,7 @@ export function DiceRoller({
           <p className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">
             {campaignId ? "Campaign roll log" : "Recent rolls"}
           </p>
-          <RollFeed rolls={history.data ?? []} />
+          <RollFeed rolls={history.data ?? []} onShow={onShowRoll} />
         </div>
       </div>
     </div>

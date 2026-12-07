@@ -190,6 +190,41 @@
       "when": 1796608486901,
       "tag": "0026_lock_character_standards",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796609182075,
+      "tag": "0027_turns_npc_sheets",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796609474012,
+      "tag": "0028_hidden_rolls_npc_fates_base_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796609495647,
+      "tag": "0029_lock_character_base",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796609610990,
+      "tag": "0030_inline_character_progress",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796609733466,
+      "tag": "0031_growth_per_campaign",
+      "breakpoints": true
     }
   ]
 }

@@ -72,3 +72,12 @@
 - [ ] Rest of the feature list, one part at a time, asking the owner before each part
 - [x] Security finding: portrait files must only be downloadable by people who can see that character
 - [x] Portrait moderation: inappropriate pictures are flagged and taken down at once; repeat offences ban for a day, then a week, and so on; pornography is a one-week ban, then a year, then for life
+- [x] Turns and initiative in battles (players end their own turn), NPCs join battles
+- [x] Group training: the Dungeon Master picks who trains (characters and NPCs); only they gain
+- [x] Dungeon Master area to customise each NPC's stats and abilities
+- [x] Mastery for specific weapons, armor and each game's fighting styles
+- [x] A character grown in one campaign enters another with base stats and abilities only
+- [x] Dungeon Master rolls hidden from players unless he shows them
+- [x] Record of NPC deaths and knockouts
+- [x] NPC attitude (hostile, friendly…) and NPCs that act on their own instead of being run by the Dungeon Master
+- [ ] Check with a second player account: a player ends only their own turn and cannot see hidden Dungeon Master rolls — waits on a second account in the campaign

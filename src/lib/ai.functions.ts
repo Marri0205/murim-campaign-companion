@@ -268,3 +268,62 @@ export const generateOpening = createServerFn({ method: "POST" })
       return { ok: false, error: "The AI helper gave an answer that could not be used. Try again." };
     }
   });
+
+
+const reactInput = z.object({ campaignId: z.string().uuid(), npcId: z.string().uuid(), situation: z.string().trim().max(600) });
+const reactSchema = z.object({ attitude: z.string(), action: z.string() });
+const REACT_JSON = {
+  type: "object",
+  additionalProperties: false,
+  required: ["attitude", "action"],
+  properties: {
+    attitude: { type: "string", enum: ["very_hostile", "hostile", "wary", "neutral", "friendly", "very_friendly"] },
+    action: { type: "string" },
+  },
+};
+
+/** Dungeon Master only: an NPC that acts on its own decides how it feels about the party and what it does in a situation. */
+export const npcReact = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => reactInput.parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true; attitude: string; action: string } | { ok: false; error: string }> => {
+    const campaign = await context.supabase.from("campaigns").select("name, description, dm_id, system_id").eq("id", data.campaignId).maybeSingle();
+    if (!campaign.data || campaign.data.dm_id !== context.userId) return { ok: false, error: "Only this campaign's Dungeon Master can use the AI helper." };
+    const npc = await context.supabase.from("npcs").select("name, role, personality, thoughts, secret, sheet").eq("id", data.npcId).eq("campaign_id", data.campaignId).maybeSingle();
+    if (!npc.data) return { ok: false, error: "That NPC could not be found." };
+    const system = campaign.data.system_id
+      ? await context.supabase.from("game_systems").select("name, description").eq("id", campaign.data.system_id).maybeSingle()
+      : null;
+    const setting = system?.data ? `the tabletop RPG "${system.data.name}"; stay inside that setting and never bring in other settings` : "a dark wuxia / murim tabletop RPG";
+    const sheet = npc.data.sheet && typeof npc.data.sheet === "object" && !Array.isArray(npc.data.sheet) ? (npc.data.sheet as Record<string, unknown>) : {};
+
+    const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
+    try {
+      const stream = await streamResponse({
+        model: "openai/gpt-6.1-sol",
+        instructions: `You play one non-player character in ${setting}. The character decides for itself; nobody controls it. Given who it is and what is happening, choose "attitude": how it now feels about the party (it may be very hostile or very friendly when the situation calls for it, and may stay as it was). "action" is two or three sentences, in the third person, saying what it does and says right now, true to its personality, thoughts and secret without revealing the secret outright.`,
+        input: [
+          {
+            role: "user",
+            content: `Campaign: ${campaign.data.name}. ${campaign.data.description.slice(0, 400)}\nNPC: ${npc.data.name}, ${npc.data.role}. Personality: ${npc.data.personality}. Thinking: ${npc.data.thoughts}. Secret: ${npc.data.secret}. Attitude until now: ${String(sheet["attitude"] ?? "neutral")}.\nSituation: ${data.situation || "The party has just come across this character."}`,
+          },
+        ],
+        text: { format: { type: "json_schema", name: "reaction", schema: REACT_JSON, strict: true } },
+      });
+      let text = "";
+      for await (const event of stream) {
+        if (event.type === "response.output_text.delta") text += event.delta;
+      }
+      const out = reactSchema.parse(JSON.parse(text));
+      return { ok: true, attitude: out.attitude, action: out.action.trim().slice(0, 600) };
+    } catch (error) {
+      if (error instanceof GatewayError) {
+        console.error("AI NPC reaction failed", error.code, error.httpStatus);
+        if (error.httpStatus === 402) return { ok: false, error: "The AI helper is out of credits. Add AI credits to the workspace and try again." };
+        if (error.httpStatus === 429) return { ok: false, error: "The AI helper is busy. Wait a moment and try again." };
+        return { ok: false, error: "The AI helper could not finish that request." };
+      }
+      console.error("AI NPC reaction returned an unreadable answer", error);
+      return { ok: false, error: "The AI helper gave an answer that could not be used. Try again." };
+    }
+  });

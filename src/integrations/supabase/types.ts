@@ -160,6 +160,7 @@ export type Database = {
           created_at: string
           description: string
           dm_id: string
+          dm_rolls_visible: boolean
           id: string
           invite_code: string
           name: string
@@ -174,6 +175,7 @@ export type Database = {
           created_at?: string
           description?: string
           dm_id: string
+          dm_rolls_visible?: boolean
           id?: string
           invite_code?: string
           name: string
@@ -187,6 +189,7 @@ export type Database = {
           created_at?: string
           description?: string
           dm_id?: string
+          dm_rolls_visible?: boolean
           id?: string
           invite_code?: string
           name?: string
@@ -215,6 +218,7 @@ export type Database = {
           alignment: string
           alt_mode: boolean
           backstory: string
+          base: Json | null
           bio: NonNullable<Json>
           body_weight: number
           campaign_id: string | null
@@ -229,6 +233,7 @@ export type Database = {
           factions: NonNullable<Json>
           fighting_mastery: number
           gold: number
+          grown_in: string | null
           growth: NonNullable<Json>
           height: number
           hp: number
@@ -236,6 +241,7 @@ export type Database = {
           intelligence: number
           inventory: NonNullable<Json>
           ki: number
+          left_as: Json | null
           level: number
           martial_path: string
           max_hp: number
@@ -268,6 +274,7 @@ export type Database = {
           alignment?: string
           alt_mode?: boolean
           backstory?: string
+          base?: Json | null
           bio?: NonNullable<Json>
           body_weight?: number
           campaign_id?: string | null
@@ -282,6 +289,7 @@ export type Database = {
           factions?: NonNullable<Json>
           fighting_mastery?: number
           gold?: number
+          grown_in?: string | null
           growth?: NonNullable<Json>
           height?: number
           hp?: number
@@ -289,6 +297,7 @@ export type Database = {
           intelligence?: number
           inventory?: NonNullable<Json>
           ki?: number
+          left_as?: Json | null
           level?: number
           martial_path?: string
           max_hp?: number
@@ -320,6 +329,7 @@ export type Database = {
           alignment?: string
           alt_mode?: boolean
           backstory?: string
+          base?: Json | null
           bio?: NonNullable<Json>
           body_weight?: number
           campaign_id?: string | null
@@ -334,6 +344,7 @@ export type Database = {
           factions?: NonNullable<Json>
           fighting_mastery?: number
           gold?: number
+          grown_in?: string | null
           growth?: NonNullable<Json>
           height?: number
           hp?: number
@@ -341,6 +352,7 @@ export type Database = {
           intelligence?: number
           inventory?: NonNullable<Json>
           ki?: number
+          left_as?: Json | null
           level?: number
           martial_path?: string
           max_hp?: number
@@ -403,6 +415,7 @@ export type Database = {
           max_hp: number
           name: string
           note: string
+          npc_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -415,6 +428,7 @@ export type Database = {
           max_hp?: number
           name: string
           note?: string
+          npc_id?: string | null
         }
         Update: {
           campaign_id?: string
@@ -426,6 +440,7 @@ export type Database = {
           max_hp?: number
           name?: string
           note?: string
+          npc_id?: string | null
         }
         Relationships: [
           {
@@ -442,6 +457,13 @@ export type Database = {
             referencedRelation: "characters"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "combatants_npc_id_fkey"
+            columns: ["npc_id"]
+            isOneToOne: false
+            referencedRelation: "npcs"
+            referencedColumns: ["id"]
+          },
         ]
       }
       dice_rolls: {
@@ -450,6 +472,7 @@ export type Database = {
           created_at: string
           detail: string
           expression: string
+          hidden: boolean
           id: string
           label: string
           roller: string
@@ -462,6 +485,7 @@ export type Database = {
           created_at?: string
           detail?: string
           expression: string
+          hidden?: boolean
           id?: string
           label?: string
           roller?: string
@@ -473,6 +497,7 @@ export type Database = {
           created_at?: string
           detail?: string
           expression?: string
+          hidden?: boolean
           id?: string
           label?: string
           roller?: string
@@ -903,6 +928,58 @@ export type Database = {
           },
         ]
       }
+      npc_fates: {
+        Row: {
+          by_name: string
+          campaign_id: string
+          created_at: string
+          id: string
+          note: string
+          npc_id: string | null
+          npc_name: string
+          outcome: string
+          round: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          by_name?: string
+          campaign_id: string
+          created_at?: string
+          id?: string
+          note?: string
+          npc_id?: string | null
+          npc_name: string
+          outcome: string
+          round?: number | null
+        }
+        Update: {
+          by_name?: string
+          campaign_id?: string
+          created_at?: string
+          id?: string
+          note?: string
+          npc_id?: string | null
+          npc_name?: string
+          outcome?: string
+          round?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "npc_fates_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "npc_fates_npc_id_fkey"
+            columns: ["npc_id"]
+            isOneToOne: false
+            referencedRelation: "npcs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       npcs: {
         Row: {
           campaign_id: string
@@ -913,6 +990,7 @@ export type Database = {
           personality: string
           role: string
           secret: string
+          sheet: NonNullable<Json>
           thoughts: string
         }
         ComputedFields: never
@@ -925,6 +1003,7 @@ export type Database = {
           personality?: string
           role?: string
           secret?: string
+          sheet?: NonNullable<Json>
           thoughts?: string
         }
         Update: {
@@ -936,6 +1015,7 @@ export type Database = {
           personality?: string
           role?: string
           secret?: string
+          sheet?: NonNullable<Json>
           thoughts?: string
         }
         Relationships: [
@@ -1352,6 +1432,7 @@ export type Database = {
       accept_friend: { Args: { _id: string }; Returns: undefined }
       can_message: { Args: { _from: string; _to: string }; Returns: boolean }
       delete_campaign: { Args: { _campaign_id: string }; Returns: undefined }
+      end_turn: { Args: { _campaign_id: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -1391,6 +1472,7 @@ export type Database = {
         Returns: boolean
       }
       point_buy_cost: { Args: { _score: number }; Returns: number }
+      progress_of: { Args: { _row: Json }; Returns: Json }
       remove_campaign_member: {
         Args: { _campaign_id: string; _user_id: string }
         Returns: undefined

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Activity, Character, DiceRoll } from "@/lib/data";
 
-const CAMPAIGN_TABLES = ["characters", "missions", "locations", "combatants", "dice_rolls", "campaign_members", "campaign_maps", "map_tokens", "npcs", "map_secrets", "secret_discoveries", "campaign_activity", "story_entries"];
+const CAMPAIGN_TABLES = ["characters", "missions", "locations", "combatants", "dice_rolls", "campaign_members", "campaign_maps", "map_tokens", "npcs", "map_secrets", "secret_discoveries", "campaign_activity", "story_entries", "npc_fates"];
 
 /** Keeps every view of one campaign in step for all players and the Dungeon Master. */
 export function useCampaignRealtime(campaignId: string) {

@@ -61,6 +61,16 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
   };
 }
 
+/** What a campaign's game calls its stats and bars, for things that are not characters (NPCs). */
+export function gameSheet(system: GameSystem | null) {
+  return {
+    theme: system ? (system.is_builtin ? system.theme : "custom") : "murim",
+    hpLabel: system?.hp_label ?? "HP",
+    energyLabel: system?.energy_label ?? "Ki",
+    stats: system ? system.stats.map((s) => ({ key: s.key, label: s.label })) : ATTRIBUTES.map((a) => ({ key: a.key, label: a.label })),
+  };
+}
+
 /** The game a sheet belongs to, as the key the rules use: a built-in game's theme, "custom" or "murim". */
 export function themeOf(rules: SheetRules) {
   return rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim";

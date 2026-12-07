@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
 import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
 import { FightingTab, PowerStrip } from "@/components/murim/fight-panels";
-import { ClassEditor, SpellHeader, TrainedList, TrainingTab } from "@/components/murim/growth-panels";
+import { ClassEditor, MasteryGroup, SpellHeader, TrainedList, TrainingTab } from "@/components/murim/growth-panels";
 import { BiographyTab, HealthTab, PersonalPanel, Portrait } from "@/components/murim/profile-panels";
 import { frozenByDeath, toCondition } from "@/lib/profile";
 import { logGain, toGrowth, touchMastery } from "@/lib/growth";
@@ -916,7 +916,7 @@ function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: st
 
   const strike = async (w: Item) => {
     // Using a weapon builds its mastery, as using an ability does.
-    await save({ growth: touchMastery(g, w.name, 0.5, 0, newId) });
+    await save({ growth: touchMastery(g, w.name, 0.5, 0, newId, "", 0, "weapon") });
     const dice = parseDice(w.damage ?? "");
     if (!dice) {
       toast.success(`${w.name} used`, { description: "No damage dice set for this weapon." });
@@ -931,7 +931,7 @@ function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: st
       ? void save({ inventory: c.inventory.map((x) => (x.id === w.id ? { ...x, equipped: false } : x)) })
       : void save({
           inventory: c.inventory.map((x) => (x.id === w.id ? { ...x, equipped: true } : x)),
-          growth: logGain(touchMastery(g, w.name, 1, rewards.actions.equip, newId), `Equipped ${w.name}`, rewards.actions.equip, unit, new Date().toISOString()),
+          growth: logGain(touchMastery(g, w.name, 1, rewards.actions.equip, newId, "", 0, "weapon"), `Equipped ${w.name}`, rewards.actions.equip, unit, new Date().toISOString()),
         });
 
   return (
@@ -995,6 +995,17 @@ function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: st
         <p className="mt-3 text-xs text-muted-foreground">
           Equipping a weapon for the first time or striking with it builds its mastery, and its weight counts toward what the character carries. Practise with a weapon in the Training tab to master it
           faster.
+        </p>
+      </Panel>
+      <Panel title="Mastery of weapons, armor and fighting styles" hanzi="精">
+        <div className="grid gap-5 sm:grid-cols-3">
+          <MasteryGroup c={c} save={save} canEdit={canEdit} rules={rules} kind="weapon" title="Weapons" />
+          <MasteryGroup c={c} save={save} canEdit={canEdit} rules={rules} kind="armor" title="Armor" />
+          <MasteryGroup c={c} save={save} canEdit={canEdit} rules={rules} kind="style" title="Fighting styles" />
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Each specific weapon, kind of armor and fighting style has its own mastery, raised by training it here, in the Training tab or in a group session with the Dungeon Master. The suggestions
+          belong to this game; anything else that fits its world can be typed. Mastery gets harder at every 25% reached.
         </p>
       </Panel>
       <Panel title="Weapon training" hanzi="習">

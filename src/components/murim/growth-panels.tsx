@@ -27,6 +27,7 @@ import {
 } from "@/lib/game";
 import {
   INSIGHT_NEEDED,
+  MASTERY_KINDS,
   MAX_REPS,
   TRAINING_KINDS,
   comprehendedTechnique,
@@ -34,12 +35,15 @@ import {
   logGain,
   practise,
   toGrowth,
+  toMasteryKind,
   type Growth,
+  type MasteryKind,
   type TrainingKind,
 } from "@/lib/growth";
 import { gainUnit, levelPlan } from "@/lib/leveling";
 import { awardProgress, judgeTraining, levelUp } from "@/lib/leveling.functions";
 import { MAX_AWARD } from "@/lib/rewards";
+import { masterable } from "@/lib/styles";
 import { supabase } from "@/integrations/supabase/client";
 import { POWER_MAX, roleScore, spellNumbers } from "@/lib/power";
 
@@ -230,7 +234,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
     const name = String(f.get("name") ?? "").trim();
     const reps = Math.min(MAX_REPS, Math.max(1, Math.floor(Number(f.get("reps")) || 1)));
     if (!name) return;
-    const trained = practise(g, { name, intent: String(f.get("intent") ?? ""), reps }, newId, rewards.actions.practice);
+    const trained = practise(g, { name, intent: String(f.get("intent") ?? ""), reps, kind: toMasteryKind(f.get("kind")) }, newId, rewards.actions.practice);
     const next = logGain(trained, `Practised ${name}`, trained.exp - g.exp, unit, new Date().toISOString());
     void write(next);
     const m = next.masteries.find((x) => x.name.toLowerCase() === name.toLowerCase());
@@ -263,7 +267,14 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
         </p>
         {c.campaign_id && canEditCore ? <TrainingJudge c={c} unit={unit} /> : null}
         {canEdit ? (
-          <form onSubmit={train} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_auto]">
+          <form onSubmit={train} className="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_8rem_auto]">
+            <select name="kind" aria-label="What kind of thing you practise" className="field" defaultValue="skill">
+              {MASTERY_KINDS.map((k) => (
+                <option key={k.key} value={k.key}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
             <input name="name" required maxLength={60} aria-label="What you practise" placeholder="What you practise, e.g. Chopping trees" className="field" />
             <input name="intent" maxLength={120} aria-label="Intent" placeholder="Intent (optional), e.g. Cut space" className="field" />
             <input name="reps" type="number" min={1} max={MAX_REPS} defaultValue={100} aria-label="Repetitions" className="field tabular-nums" />
@@ -287,6 +298,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
                   <div className="min-w-0">
                     <p className="truncate font-display">{m.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
+                      {m.kind === "skill" ? "" : `${MASTERY_KINDS.find((k) => k.key === m.kind)?.label ?? ""} · `}
                       {m.intent ? `Intent: ${m.intent}` : "No intent"}
                       {m.reps > 0 ? ` · ${m.reps.toLocaleString()} repetitions` : ""}
                     </p>
@@ -337,6 +349,75 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
           character has trained with are in the Weapons tab.
         </p>
       </Panel>
+    </div>
+  );
+}
+
+/**
+ * The masteries of one kind (specific weapons, kinds of armor or fighting styles) with a box to train one.
+ * The suggestions are the game's own; anything else that fits the world can be typed.
+ */
+export function MasteryGroup({ c, save, canEdit, rules, kind, title }: Pick<Props, "c" | "save" | "canEdit" | "rules"> & { kind: MasteryKind; title: string }) {
+  const g = toGrowth(c.growth);
+  const rewards = useRewards(c);
+  const theme = themeOf(rules);
+  const unit = gainUnit(theme);
+  const list = g.masteries.filter((m) => m.kind === kind);
+  const options = masterable(theme, kind);
+  const listId = `masterable-${kind}-${c.id}`;
+  const train = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get("name") ?? "").trim();
+    const reps = Math.min(MAX_REPS, Math.max(1, Math.floor(Number(f.get("reps")) || 1)));
+    if (!name) return;
+    const trained = practise(g, { name, intent: "", reps, kind }, newId, rewards.actions.practice);
+    const next = logGain(trained, `Trained ${name}`, trained.exp - g.exp, unit, new Date().toISOString());
+    void save({ growth: next });
+    toast.success(`${name}: ${next.masteries.find((x) => x.name.toLowerCase() === name.toLowerCase())?.percent ?? 0}% mastery`, { description: `+${next.exp - g.exp} ${unit}` });
+    e.currentTarget.reset();
+  };
+  return (
+    <div data-testid={`mastery-${kind}`}>
+      <h3 className="text-xs uppercase tracking-wider text-muted-foreground">{title}</h3>
+      {list.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">None yet</p> : null}
+      <ul className="mt-1 space-y-2">
+        {list.map((m) => (
+          <li key={m.id}>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
+              <span className="min-w-0 truncate">{m.name}</span>
+              <span className="flex shrink-0 items-center gap-1">
+                <span className="font-display tabular-nums text-gold">{m.percent}%</span>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    aria-label={`Forget ${m.name}`}
+                    className="grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                    onClick={() => void save({ growth: { ...g, masteries: g.masteries.filter((x) => x.id !== m.id) } })}
+                  >
+                    <X className="size-3" />
+                  </button>
+                ) : null}
+              </span>
+            </div>
+            <Meter value={m.percent} max={100} tone="gold" label={`${m.name} mastery`} />
+          </li>
+        ))}
+      </ul>
+      {canEdit ? (
+        <form onSubmit={train} className="mt-2 grid grid-cols-[minmax(0,1fr)_5.5rem_auto] gap-2">
+          <input name="name" required maxLength={60} list={listId} aria-label={`Train ${title.toLowerCase()}`} placeholder={options[0] ? `e.g. ${options[0]}` : "Name"} className="field" />
+          <datalist id={listId}>
+            {options.map((o) => (
+              <option key={o} value={o} />
+            ))}
+          </datalist>
+          <input name="reps" type="number" min={1} max={MAX_REPS} defaultValue={100} aria-label={`Repetitions for ${title.toLowerCase()}`} className="field tabular-nums" />
+          <Button type="submit" variant="secondary">
+            Train
+          </Button>
+        </form>
+      ) : null}
     </div>
   );
 }

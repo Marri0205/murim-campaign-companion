@@ -124,6 +124,10 @@ function CampaignRoom() {
                   {c.name}
                 </Button>
               ))}
+              <p className="w-full text-xs text-muted-foreground">
+                What a character gains in one campaign stays there. A character that grew in another campaign enters this one with the stats, abilities and belongings it had before its first
+                campaign, and gets its growth back when it returns to the campaign it grew in.
+              </p>
             </div>
           ) : null}
           {myHere.length === 0 && myFree.length === 0 && !isDm ? (
@@ -138,7 +142,7 @@ function CampaignRoom() {
             </div>
           ) : null}
         </Panel>
-        <CombatPanel campaign={campaign} characters={party} isDm={false} />
+        <CombatPanel campaign={campaign} characters={party} isDm={false} userId={user.id} />
         <StoryPanel campaignId={id} isDm={false} />
         <MapPanel campaignId={id} characters={party} userId={user.id} isDm={false} theme={game.theme} />
         <MissionsPanel campaignId={id} isDm={false} />
