@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
 import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
 import { ClassEditor, SpellHeader, TrainingTab } from "@/components/murim/growth-panels";
+import { BiographyTab, HealthTab, PersonalPanel, Portrait } from "@/components/murim/profile-panels";
+import { frozenByDeath, toCondition } from "@/lib/profile";
 import { EXP_FOR, toGrowth, touchMastery } from "@/lib/growth";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -422,7 +424,7 @@ function CombatPanel({ c, save, canEdit, canEditCore, rules }: TabProps) {
   );
 }
 
-function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
+function CoreTab({ c, save, canEdit, canEditCore, rules, userId }: TabProps & { userId: string }) {
   const raceTheme = rules.system ? rules.system.theme : "murim";
   const tiers = rules.system && rules.system.tiers.length > 0 ? rules.system.tiers : REALMS;
   const power = rules.power;
@@ -607,22 +609,10 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
             </div>
           </div>
           {rules.system ? null : <ClassEditor c={c} save={save} canEditCore={canEditCore} />}
-          <label className="block text-xs uppercase tracking-wider text-muted-foreground">
-            Backstory
-            <textarea
-              key={c.backstory}
-              aria-label="Backstory"
-              defaultValue={c.backstory}
-              disabled={!canEdit}
-              rows={4}
-              className="field mt-1 h-auto py-2"
-              onBlur={(e) => {
-                if (e.currentTarget.value !== c.backstory) void save({ backstory: e.currentTarget.value });
-              }}
-            />
-          </label>
         </div>
       </Panel>
+
+      <PersonalPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} userId={userId} />
     </div>
   );
 }
@@ -971,7 +961,7 @@ function BondsTab({ c, save, canEdit }: TabProps) {
 export function CharacterSheet({
   character: c,
   userId,
-  canEdit,
+  canEdit: mayEdit,
   canEditCore,
 }: {
   character: Character;
@@ -983,14 +973,15 @@ export function CharacterSheet({
 }) {
   const save = useCharacterUpdate(c);
   const rules = rulesFor(c, useSystems());
+  const dead = toCondition(c.condition).dead;
+  // A dead character is frozen for its player; the Dungeon Master (or the owner outside a campaign) can still change it.
+  const canEdit = mayEdit && !frozenByDeath(c.condition, canEditCore);
   const props: TabProps = { c, save, canEdit, canEditCore, rules };
 
   return (
     <div className="space-y-4">
       <header className="panel grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 p-3 sm:gap-4 sm:p-5">
-        <div aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-md border border-gold/40 bg-primary font-hanzi text-3xl sm:size-16 sm:text-4xl text-primary-foreground shadow-(--shadow-ember)">
-          {rules.badge}
-        </div>
+        <Portrait c={c} fallback={rules.badge} className="size-12 text-3xl sm:size-16 sm:text-4xl" />
         <div className="min-w-0">
           <h1 className="truncate text-xl text-gilded sm:text-3xl">{c.name}</h1>
           <p className="truncate text-sm text-muted-foreground">
@@ -1014,9 +1005,17 @@ export function CharacterSheet({
         </div>
       </header>
 
+      {dead ? (
+        <p role="status" className="panel border-crimson/60 p-3 text-sm text-crimson">
+          This character has died.{canEditCore ? " You can bring them back from the Health tab." : mayEdit ? " Only the Dungeon Master can change the sheet or bring them back." : ""}
+        </p>
+      ) : null}
+
       <Tabs defaultValue="core">
         <TabsList className="no-scrollbar sticky top-[3.25rem] z-30 -mx-3 h-auto w-[calc(100%_+_1.5rem)] justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-background/95 px-3 backdrop-blur-md *:px-3.5 *:py-2 sm:static sm:mx-0 sm:w-full sm:flex-wrap sm:rounded-lg sm:border-0 sm:bg-muted sm:px-1 sm:backdrop-blur-none sm:*:px-3 sm:*:py-1 *:data-[state=active]:text-gold">
           <TabsTrigger value="core">Core</TabsTrigger>
+          <TabsTrigger value="biography">Biography</TabsTrigger>
+          <TabsTrigger value="health">Health</TabsTrigger>
           <TabsTrigger value="techniques">{rules.words.tab}</TabsTrigger>
           <TabsTrigger value="training">Training</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
@@ -1024,7 +1023,13 @@ export function CharacterSheet({
           <TabsTrigger value="dice">Dice</TabsTrigger>
         </TabsList>
         <TabsContent value="core">
-          <CoreTab {...props} />
+          <CoreTab {...props} userId={userId} />
+        </TabsContent>
+        <TabsContent value="biography">
+          <BiographyTab {...props} />
+        </TabsContent>
+        <TabsContent value="health">
+          <HealthTab {...props} />
         </TabsContent>
         <TabsContent value="techniques">
           <TechniquesTab {...props} userId={userId} />

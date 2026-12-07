@@ -212,10 +212,12 @@ export type Database = {
           alignment: string
           alt_mode: boolean
           backstory: string
+          bio: NonNullable<Json>
           body_weight: number
           campaign_id: string | null
           charisma: number
           classes: string[]
+          condition: NonNullable<Json>
           constitution: number
           copper: number
           created_at: string
@@ -238,6 +240,7 @@ export type Database = {
           name: string
           next_cost: number | null
           owner_id: string
+          portrait_path: string
           power: number
           prestige: number
           proficiencies: NonNullable<Json>
@@ -262,10 +265,12 @@ export type Database = {
           alignment?: string
           alt_mode?: boolean
           backstory?: string
+          bio?: NonNullable<Json>
           body_weight?: number
           campaign_id?: string | null
           charisma?: number
           classes?: string[]
+          condition?: NonNullable<Json>
           constitution?: number
           copper?: number
           created_at?: string
@@ -288,6 +293,7 @@ export type Database = {
           name: string
           next_cost?: number | null
           owner_id: string
+          portrait_path?: string
           power?: number
           prestige?: number
           proficiencies?: NonNullable<Json>
@@ -311,10 +317,12 @@ export type Database = {
           alignment?: string
           alt_mode?: boolean
           backstory?: string
+          bio?: NonNullable<Json>
           body_weight?: number
           campaign_id?: string | null
           charisma?: number
           classes?: string[]
+          condition?: NonNullable<Json>
           constitution?: number
           copper?: number
           created_at?: string
@@ -337,6 +345,7 @@ export type Database = {
           name?: string
           next_cost?: number | null
           owner_id?: string
+          portrait_path?: string
           power?: number
           prestige?: number
           proficiencies?: NonNullable<Json>

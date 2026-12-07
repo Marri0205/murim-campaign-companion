@@ -20,3 +20,5 @@
 - Prestige is `characters.prestige`, one stat for every game, locked in `guard_character_update` and forced to 0 at creation; its wording is `prestigeLabel()` in `src/lib/game.ts`.
 - The shadow army is removed: `characters.shadows` and `shadow_mastery` are deprecated columns no screen reads.
 - Per-game wording that would leak Murim into other games (money names, treasure label) is `currenciesFor()`/`treasureLabel()` in `src/lib/games.ts`; Chinese panel glyphs carry `murim-glyph` and hide whenever `data-game` is set.
+- Who a character is lives in `characters.bio` (player-written) and their injuries, effects and death in `characters.condition` (locked in `guard_character_update`, which also freezes a dead character for its player), read only through `toBio()`/`toCondition()` in `src/lib/profile.ts`; sheets use `frozenByDeath()` so the screen matches the database.
+- Portraits are files in the private `portraits` bucket under the owner's user-id folder, pointed at by `characters.portrait_path` and shown through `portraitUrlQuery()` signed links: whoever can read the character row can read its picture, nobody else.

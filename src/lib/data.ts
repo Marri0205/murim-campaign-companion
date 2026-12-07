@@ -9,13 +9,17 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import type { Bond, FactionRep, Item, Shadow, Technique } from "@/lib/game";
 import type { Growth } from "@/lib/growth";
+import type { Bio, Condition } from "@/lib/profile";
 import type { HiddenThing } from "@/lib/world";
 
 type CharacterRow = Tables<"characters">;
 export type Character = Omit<
   CharacterRow,
-  "techniques" | "shadows" | "inventory" | "relationships" | "factions" | "custom_stats" | "growth"
+  "techniques" | "shadows" | "inventory" | "relationships" | "factions" | "custom_stats" | "growth" | "bio" | "condition"
 > & {
+  /** Read them through `toBio()` and `toCondition()`: an untouched character has empty records. */
+  bio: Bio | Record<string, never>;
+  condition: Condition | Record<string, never>;
   /** Read it through `toGrowth()`: an untouched character has an empty record. */
   growth: Growth | Record<string, never>;
   custom_stats: Record<string, number>;
@@ -460,4 +464,28 @@ export async function dismissNotice(id: string) {
 export async function deleteCampaign(id: string) {
   const { error } = await supabase.rpc("delete_campaign", { _campaign_id: id });
   fail(error);
+}
+
+/** Portrait pictures are private files: a short-lived link is made for whoever may see the character. */
+export const portraitUrlQuery = (path: string) =>
+  queryOptions({
+    queryKey: ["portrait", path],
+    enabled: path !== "",
+    staleTime: 50 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from("portraits").createSignedUrl(path, 60 * 60);
+      return error ? null : data.signedUrl;
+    },
+  });
+
+/** Stores a picture in the signed-in player's own folder and returns its path. */
+export async function uploadPortrait(userId: string, characterId: string, picture: Blob) {
+  const path = `${userId}/${characterId}-${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from("portraits").upload(path, picture, { contentType: "image/jpeg" });
+  fail(error);
+  return path;
+}
+
+export async function removePortrait(path: string) {
+  await supabase.storage.from("portraits").remove([path]);
 }

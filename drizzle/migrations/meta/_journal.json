@@ -148,6 +148,20 @@
       "when": 1796605590410,
       "tag": "0020_character_level_and_next_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796606131096,
+      "tag": "0021_character_bio_condition_portrait",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796606145358,
+      "tag": "0022_portrait_read_for_visible_characters",
+      "breakpoints": true
     }
   ]
 }
