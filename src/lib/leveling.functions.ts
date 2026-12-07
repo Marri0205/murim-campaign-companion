@@ -74,7 +74,7 @@ export const recordFight = createServerFn({ method: "POST" })
         refused++;
         continue;
       }
-      const patch = afterFight(got.theme, got.c, got.conMod);
+      const patch = afterFight(got.theme, got.c);
       const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
       if (saved.error || saved.data.length === 0) refused++;
       else recorded++;

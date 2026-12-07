@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import type { SheetRules } from "@/hooks/use-systems";
 import { removePortrait, portraitUrlQuery, uploadPortrait, type Character, type CharacterPatch } from "@/lib/data";
 import { toGrowth } from "@/lib/growth";
-import { EFFECT_KINDS, MAX_LIST, toBio, toCondition, type Bio, type Condition, type EffectKind } from "@/lib/profile";
+import { useRoller } from "@/components/murim/dice-roller";
+import { EFFECT_KINDS, MAX_LIST, deathSave, deathSaveState, toBio, toCondition, type Bio, type Condition, type EffectKind } from "@/lib/profile";
+import { raceTraits } from "@/lib/race-traits";
 import { cn } from "@/lib/utils";
 
 type Save = (patch: CharacterPatch) => Promise<void>;
@@ -140,6 +142,7 @@ function NameList({ label, items, placeholder, canEdit, onChange }: { label: str
 export function PersonalPanel({ c, save, canEdit, rules, userId }: Props & { userId: string }) {
   const bio = toBio(c.bio);
   const write = (next: Partial<Bio>) => void save({ bio: { ...bio, ...next } });
+  const traits = raceTraits(rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim", c.race);
   const small: [keyof Pick<Bio, "age" | "birthday" | "gender">, string, string][] = [
     ["age", "Age", "e.g. 19"],
     ["birthday", "Birthday", "e.g. 3rd day of spring"],
@@ -156,6 +159,18 @@ export function PersonalPanel({ c, save, canEdit, rules, userId }: Props & { use
               <EditableText label={label} value={bio[key]} disabled={!canEdit} onCommit={(v) => write({ [key]: v.slice(0, 40) })} className="mt-1" placeholder={placeholder} />
             </label>
           ))}
+        </div>
+        <div>
+          <p className={LABEL}>Racial traits{c.race ? ` · ${c.race}` : ""}</p>
+          {traits.length === 0 ? (
+            <p className="mt-1 text-sm text-muted-foreground">{c.race ? "No traits are listed for this race; your Dungeon Master decides what it can do." : "Choose a race to see its traits."}</p>
+          ) : (
+            <ul aria-label="Racial traits" className="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+              {traits.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          )}
         </div>
         <NameList label="Titles earned" items={bio.titles} placeholder="A name earned in play" canEdit={canEdit} onChange={(titles) => write({ titles })} />
         <NameList label="Achievements" items={bio.achievements} placeholder="Something worth remembering" canEdit={canEdit} onChange={(achievements) => write({ achievements })} />
@@ -205,8 +220,27 @@ export function BiographyTab({ c, save, canEdit }: Props) {
 const KIND_TONE: Record<EffectKind, string> = { buff: "border-ki/60 text-ki", debuff: "border-crimson/60 text-crimson", status: "border-gold/50 text-gold" };
 
 /** Health tab: death, permanent injuries and scars, and the effects on the character right now. */
-export function HealthTab({ c, save, canEditCore, rules }: Props) {
+export function HealthTab({ c, save, canEdit, canEditCore, rules, userId }: Props & { userId: string }) {
   const cond = toCondition(c.condition);
+  const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
+  const state = deathSaveState(cond.saves);
+  const dying = c.hp <= 0 && !cond.dead;
+  const rollSave = async () => {
+    const r = await roll({ count: 1, sides: 20, modifier: 0 }, "Death save");
+    const d20 = r.rolls[0] ?? r.total;
+    const next = deathSave(cond.saves, d20);
+    if (next.outcome === "back-up") {
+      void save({ condition: { ...cond, saves: next.saves }, hp: 1 });
+      toast.success(`Natural 20: ${c.name} is back up with 1 ${rules.hpLabel}.`);
+      return;
+    }
+    void save({ condition: { ...cond, saves: next.saves } });
+    const said = { success: "a success", failure: "a failure", "two-failures": "a natural 1: two failures" }[next.outcome];
+    const end = deathSaveState(next.saves);
+    toast[next.outcome === "success" ? "success" : "error"](`Death save ${d20}: ${said}.`, {
+      description: end === "stable" ? "Three successes: stable." : end === "failed" ? "Three failures: the Dungeon Master decides their fate." : undefined,
+    });
+  };
   const write = (next: Partial<Condition>) => void save({ condition: { ...cond, ...next } });
   const addInjury = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -225,7 +259,7 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
     write({ effects: [...cond.effects, { id: newId(), name, kind, note: String(form.get("note") ?? "").trim().slice(0, 300) }] });
     e.currentTarget.reset();
   };
-  const who = c.campaign_id ? "Set by your Dungeon Master." : "";
+  const who = c.campaign_id ? "Only the Dungeon Master decides whether a character has died." : "";
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Panel title="Life and death" className="lg:col-span-2">
@@ -251,6 +285,33 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
             )
           ) : null}
         </div>
+        {dying || cond.saves.successes + cond.saves.failures > 0 ? (
+          <div className="mt-4 border-t border-border pt-3">
+            <p className={LABEL}>Death saves</p>
+            <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              <p data-testid="death-saves" className="text-sm tabular-nums">
+                Successes <span className="text-ki">{cond.saves.successes} / 3</span> · Failures <span className="text-crimson">{cond.saves.failures} / 3</span>
+                <span className="block text-xs text-muted-foreground">
+                  {state === "stable"
+                    ? "Stable: unconscious but no longer dying."
+                    : state === "failed"
+                      ? "Three failures: the Dungeon Master decides their fate."
+                      : dying
+                        ? "At 0 health, roll a d20 each turn: 10 or more is a success, a 1 is two failures, a 20 gets them back up."
+                        : "No longer at 0 health."}
+                </span>
+              </p>
+              {canEdit ? (
+                <div className="flex flex-wrap justify-end gap-2">
+                  {dying && state === "rolling" ? (
+                    <Button type="button" onClick={() => void rollSave()}>Roll death save</Button>
+                  ) : null}
+                  <Button type="button" variant="ghost" onClick={() => write({ saves: { successes: 0, failures: 0 } })}>Clear</Button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
         {canEditCore && cond.dead ? (
           <label className={cn(LABEL, "mt-3")}>
             How they died
@@ -268,7 +329,7 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
                 <p className="break-words text-sm font-medium">{x.name}</p>
                 {x.note ? <p className="break-words text-xs text-muted-foreground">{x.note}</p> : null}
               </div>
-              {canEditCore ? (
+              {canEdit ? (
                 <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${x.name}`} onClick={() => write({ injuries: cond.injuries.filter((i) => i.id !== x.id) })}>
                   <Trash2 className="size-4" />
                 </Button>
@@ -276,14 +337,12 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
             </li>
           ))}
         </ul>
-        {canEditCore ? (
+        {canEdit ? (
           <form onSubmit={addInjury} className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <input name="name" required maxLength={80} aria-label="Injury or scar" placeholder="e.g. Lost left eye" className="field" />
             <input name="note" maxLength={300} aria-label="Injury note" placeholder="What it changes (optional)" className="field" />
             <Button type="submit" variant="outline">Add</Button>
           </form>
-        ) : who ? (
-          <p className="mt-2 text-xs text-muted-foreground">{who}</p>
         ) : null}
       </Panel>
 
@@ -301,7 +360,7 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
                 </p>
                 {x.note ? <p className="break-words text-xs text-muted-foreground">{x.note}</p> : null}
               </div>
-              {canEditCore ? (
+              {canEdit ? (
                 <Button type="button" size="icon" variant="ghost" aria-label={`Remove ${x.name}`} onClick={() => write({ effects: cond.effects.filter((i) => i.id !== x.id) })}>
                   <Trash2 className="size-4" />
                 </Button>
@@ -309,7 +368,7 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
             </li>
           ))}
         </ul>
-        {canEditCore ? (
+        {canEdit ? (
           <form onSubmit={addEffect} className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
             <input name="name" required maxLength={80} aria-label="Effect" placeholder="e.g. Poisoned" className="field" />
             <select name="kind" aria-label="Kind of effect" defaultValue="status" className="field">
@@ -320,8 +379,6 @@ export function HealthTab({ c, save, canEditCore, rules }: Props) {
             <input name="note" maxLength={300} aria-label="Effect note" placeholder="What it does and for how long (optional)" className="field" />
             <Button type="submit" variant="outline">Add</Button>
           </form>
-        ) : who ? (
-          <p className="mt-2 text-xs text-muted-foreground">{who}</p>
         ) : null}
       </Panel>
     </div>

@@ -1,9 +1,10 @@
 // How a character grows stronger, per game. Murim alone has realms with Early/Middle/Late/Peak stages;
 // each other built-in game follows its original work, and a custom game uses its maker's ranks.
 import { clamp, proficiencyBonus, realmLabel } from "@/lib/game";
+import { toGrowth } from "@/lib/growth";
 
 export type PowerKind = "realm" | "bounty" | "power-level" | "upgrades" | "level" | "tiers";
-type Sheet = { realm: number; stage: number; power: number; max_ki: number; level?: number };
+type Sheet = { realm: number; stage: number; power: number; max_ki: number; level?: number; growth?: unknown };
 /** The one level of a game that levels by number, and the proficiency bonus it gives (it rises every four levels, up to +6). */
 const plainLevel = (c: Sheet) => clamp(Math.floor(Number(c.level) || 1), 1, 100);
 const levelProficiency = (level: number) => 2 + Math.min(4, Math.floor((level - 1) / 4));
@@ -47,8 +48,21 @@ export function powerKind(theme: string | null | undefined): PowerKind {
 }
 
 /** A Transformer's strength: its Energon reserve plus the parts built into its body. */
-export function transformerPower(c: Pick<Sheet, "power" | "max_ki">) {
-  return Math.max(0, c.max_ki) + Math.max(0, c.power);
+export function transformerPower(c: Pick<Sheet, "power" | "max_ki" | "growth">) {
+  return Math.max(0, c.max_ki) + Math.max(0, c.power) + trainedPower(c);
+}
+
+/**
+ * What training and exploring have added, in the two games that level by power instead of EXP: there the
+ * experience earned is never spent, it counts toward the power itself.
+ */
+export function trainedPower(c: Pick<Sheet, "growth">) {
+  return toGrowth(c.growth).exp;
+}
+
+/** Dragon Ball: the power level a scouter reads: what fights and the Dungeon Master gave plus what training and exploring added. */
+export function powerLevel(c: Pick<Sheet, "power" | "growth">) {
+  return Math.min(POWER_MAX, Math.max(0, Math.floor(Number(c.power) || 0)) + trainedPower(c));
 }
 
 export function standing(theme: string | null | undefined, c: Sheet, tiers: readonly string[] = []): Standing {
@@ -72,10 +86,10 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
       return {
         kind,
         title: "Power Level",
-        rank: `Power Level ${fmt(Math.max(1, power))} · Level ${plainLevel(c)}`,
+        rank: `Power Level ${fmt(Math.max(1, powerLevel(c)))} · Level ${plainLevel(c)}`,
         level: plainLevel(c),
         proficiency: levelProficiency(plainLevel(c)),
-        field: { label: "Power Level", min: 0, max: POWER_MAX, help: "Strength is read as a power level, as a scouter would, and it rises with every fight. The level follows it. Transformations are techniques, not ranks." },
+        field: { label: "Power Level", min: 0, max: POWER_MAX, help: "Strength is read as a power level, as a scouter would, and it rises with every fight and with training and exploring. Levelling up never takes any of it away. This box is the part fights and the Dungeon Master gave. Transformations are techniques, not ranks." },
       };
     case "upgrades": {
       const total = transformerPower(c);

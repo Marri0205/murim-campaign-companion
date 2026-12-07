@@ -154,7 +154,7 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
     setBusy(true);
     try {
       const res = await fought({ data: { characterIds: [c.id] } });
-      if (res.recorded > 0) toast.success("Fight recorded: the power level rose.");
+      if (res.recorded > 0) toast.success("Fight recorded: the power level rose. Level up when you have reached the amount needed.");
       else toast.error("Only the Dungeon Master records fights inside a campaign.");
       await refresh();
     } catch {
@@ -194,7 +194,7 @@ function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
             ) : null}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""}
+            {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""} The level never rises by itself: the player or the Dungeon Master takes the step.
             {theme === "dragonball" ? " Inside a campaign the Dungeon Master records each fight, and ending combat records it for everyone who fought." : ""}
           </p>
           {canEditCore ? (
@@ -265,26 +265,29 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <LevelPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
-{levelsByPower ? null : (
-      <Panel title="Experience" hanzi="驗">
+      <Panel title={levelsByPower ? "Training and exploring" : "Experience"} hanzi="驗">
         <p className="font-display text-4xl tabular-nums text-gold" data-testid="exp">
-          {g.exp.toLocaleString()} <span className="text-base text-muted-foreground">EXP</span>
+          {levelsByPower ? "+" : ""}{g.exp.toLocaleString()} <span className="text-base text-muted-foreground">{levelsByPower ? rules.power.title : "EXP"}</span>
         </p>
         {canEdit ? (
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => void write(addExp(g, EXP_FOR.fight))}>
-              Fought (+{EXP_FOR.fight})
-            </Button>
+            {rules.power.kind === "power-level" ? null : (
+              <Button variant="secondary" onClick={() => void write(addExp(g, EXP_FOR.fight))}>
+                Fought (+{EXP_FOR.fight})
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => void write(addExp(g, EXP_FOR.explore))}>
               Explored (+{EXP_FOR.explore})
             </Button>
           </div>
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          EXP comes slowly from everything: training, fighting, exploring, using an ability (+{EXP_FOR.technique}) or equipping gear (+{EXP_FOR.equip}).
+          {levelsByPower
+            ? `This is added to the ${rules.power.title.toLowerCase()} and is never taken away by levelling up. It comes slowly from`
+            : "EXP comes slowly from everything:"}{" "}
+          training, fighting, exploring, using an ability (+{EXP_FOR.technique}) or equipping gear (+{EXP_FOR.equip}).
         </p>
       </Panel>
-      )}
 
       <Panel title="Ideals" hanzi="志">
         <textarea

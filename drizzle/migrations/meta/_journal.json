@@ -162,6 +162,13 @@
       "when": 1796606145358,
       "tag": "0022_portrait_read_for_visible_characters",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796606463300,
+      "tag": "0023_players_edit_injuries_effects",
+      "breakpoints": true
     }
   ]
 }

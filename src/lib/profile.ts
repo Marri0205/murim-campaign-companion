@@ -1,6 +1,6 @@
 // Who a character is (bio) and what state their body is in (condition). Pure functions only.
-// `bio` is the player's to write; `condition` is locked to the Dungeon Master inside a campaign
-// (guard_character_update), and a dead character is frozen for its player there.
+// Both are the player's to write, except death: inside a campaign only the Dungeon Master marks a character
+// dead or alive (guard_character_update), and a dead character is frozen for its player there.
 
 export type Bio = {
   age: string;
@@ -22,11 +22,13 @@ export const EFFECT_KINDS = [
 export type EffectKind = (typeof EFFECT_KINDS)[number]["key"];
 export type Injury = { id: string; name: string; note: string };
 export type Effect = { id: string; name: string; kind: EffectKind; note: string };
-export type Condition = { injuries: Injury[]; effects: Effect[]; dead: boolean; death_note: string };
+export type DeathSaves = { successes: number; failures: number };
+export type Condition = { injuries: Injury[]; effects: Effect[]; dead: boolean; death_note: string; saves: DeathSaves };
 
 export const MAX_LIST = 40;
 const rec = (raw: unknown): Record<string, unknown> => (raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+const tally = (v: unknown) => Math.min(3, Math.max(0, Math.floor(Number(v) || 0)));
 const names = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 80).trim()).filter(Boolean).slice(0, MAX_LIST) : []);
 
 /** Read the saved biography, dropping anything malformed. */
@@ -59,6 +61,7 @@ export function toCondition(raw: unknown): Condition {
     effects: rows(o["effects"]).map(({ id, name, note, kind }) => ({ id, name, note, kind: EFFECT_KINDS.find((k) => k.key === kind)?.key ?? "status" })),
     dead: o["dead"] === true,
     death_note: str(o["death_note"], 300),
+    saves: { successes: tally(rec(o["saves"])["successes"]), failures: tally(rec(o["saves"])["failures"]) },
   };
 }
 
@@ -68,4 +71,21 @@ export function toCondition(raw: unknown): Condition {
  */
 export function frozenByDeath(condition: unknown, canEditCore: boolean) {
   return toCondition(condition).dead && !canEditCore;
+}
+
+export type DeathSaveOutcome = "success" | "failure" | "two-failures" | "back-up";
+/**
+ * One death saving throw as in fifth edition, rolled at 0 health: 10 or more is a success, less a failure,
+ * a natural 1 counts as two failures and a natural 20 puts the character back on their feet with 1 health.
+ * Three successes make them stable; three failures leave their fate to the Dungeon Master.
+ */
+export function deathSave(saves: DeathSaves, d20: number): { saves: DeathSaves; outcome: DeathSaveOutcome } {
+  if (d20 >= 20) return { saves: { successes: 0, failures: 0 }, outcome: "back-up" };
+  if (d20 >= 10) return { saves: { ...saves, successes: Math.min(3, saves.successes + 1) }, outcome: "success" };
+  const lost = d20 <= 1 ? 2 : 1;
+  return { saves: { ...saves, failures: Math.min(3, saves.failures + lost) }, outcome: lost === 2 ? "two-failures" : "failure" };
+}
+/** Where the death saves stand: still rolling, stable, or three failures (the Dungeon Master decides). */
+export function deathSaveState(saves: DeathSaves): "rolling" | "stable" | "failed" {
+  return saves.failures >= 3 ? "failed" : saves.successes >= 3 ? "stable" : "rolling";
 }

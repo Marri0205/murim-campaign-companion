@@ -132,41 +132,43 @@ describe("levelling up", () => {
     expect(levelPlan("transformers", { ...base, max_ki: 100, power: 0, next_cost: 5000 }).ready).toBe(false);
   });
 
-  it("raises a Dragon Ball power level with each fight, and the level with it", async () => {
+  it("raises a Dragon Ball power level with each fight, training and exploring, without levelling by itself", async () => {
     const { afterFight, fightPowerGain, levelPlan, powerLevelNeeded } = await import("@/lib/leveling");
-    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 7 } };
+    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };
     expect(fightPowerGain(0)).toBe(10);
     expect(fightPowerGain(9000)).toBe(900);
     expect(afterFight("dragonball", base)).toEqual({ power: 10 });
     expect(powerLevelNeeded(2)).toBe(powerLevelNeeded(1) * 10);
-    const up = afterFight("dragonball", { ...base, power: 95 });
-    expect(up).toMatchObject({ power: 105, level: 2, next_cost: null });
-    expect(up.growth).toBeUndefined();
-    expect(levelPlan("dragonball", { ...base, power: 99 })).toMatchObject({ unit: "Power Level", cost: 100, ready: false, spends: false });
+    // Enough for level 2, but the fight only adds: the step is taken by hand.
+    expect(afterFight("dragonball", { ...base, power: 95 })).toEqual({ power: 105 });
+    // Training and exploring count toward the power level.
+    expect(levelPlan("dragonball", { ...base, power: 95, growth: { exp: 5 } })).toMatchObject({ unit: "Power Level", have: 100, cost: 100, ready: true, spends: false });
+    expect(levelPlan("dragonball", { ...base, power: 99 })).toMatchObject({ have: 99, ready: false });
   });
 
-  it("gives EXP for a fight in every other game, and levels a Transformer by its power", async () => {
-    const { afterFight, levelPlan } = await import("@/lib/leveling");
-    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 7 } };
-    for (const game of ["murim", "onepiece", "transformers", "dnd5e", "custom"]) {
-      const after = afterFight(game, base);
-      expect(after.growth?.exp).toBe(9);
-      expect(after.power).toBeUndefined();
-    }
-    expect(levelPlan("transformers", { ...base, max_ki: 300, power: 250 })).toMatchObject({ unit: "Power", have: 550, cost: 500, ready: true });
-    expect(levelPlan("transformers", { ...base, max_ki: 300, power: 250 }).patch).toMatchObject({ level: 2, growth: { exp: 7 } });
-  });
-
-  it("raises the level with a fight in every game once its measure is enough", async () => {
+  it("only gives EXP for a fight in every other game: the level waits for the player or the Dungeon Master", async () => {
     const { afterFight } = await import("@/lib/leveling");
-    const base = { realm: 1, stage: 1, power: 1, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 98 } };
-    // The fight's 2 EXP reaches the 100 the first step costs, and the step is taken without spending by hand.
-    expect(afterFight("murim", base)).toMatchObject({ stage: 2, growth: { exp: 0 } });
-    expect(afterFight("onepiece", base)).toMatchObject({ level: 2, growth: { exp: 0 } });
-    expect(afterFight("custom", base)).toMatchObject({ level: 2, growth: { exp: 0 } });
-    expect(afterFight("dnd5e", base)).toMatchObject({ power: 2, growth: { exp: 0 } });
-    // A Transformer's level follows its power (Energon plus parts), which the fight does not spend.
-    expect(afterFight("transformers", { ...base, max_ki: 300, power: 250 })).toMatchObject({ level: 2, growth: { exp: 100 } });
-    expect(afterFight("onepiece", { ...base, growth: { exp: 10 } }).level).toBeUndefined();
+    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 98 } };
+    for (const game of ["murim", "onepiece", "transformers", "dnd5e", "custom"]) {
+      expect(afterFight(game, base)).toEqual({ growth: expect.objectContaining({ exp: 100 }) });
+    }
+  });
+
+  it("spends EXP on a level-up but never takes power level, Energon or parts away", async () => {
+    const { levelPlan } = await import("@/lib/leveling");
+    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 120 } };
+    expect(levelPlan("onepiece", base).patch).toMatchObject({ level: 2, growth: { exp: 20 } });
+    expect(levelPlan("murim", base).patch).toMatchObject({ stage: 2, growth: { exp: 20 } });
+    const fighter = levelPlan("dragonball", { ...base, power: 400 }).patch;
+    expect(fighter).toMatchObject({ level: 2, growth: { exp: 120 } });
+    expect(fighter?.power).toBeUndefined();
+    const bot = levelPlan("transformers", { ...base, ki: 300, max_ki: 300, power: 250 });
+    expect(bot).toMatchObject({ unit: "Power", have: 670, cost: 500, ready: true });
+    expect(bot.patch).toMatchObject({ level: 2, growth: { exp: 120 } });
+    expect(bot.patch?.power).toBeUndefined();
+    expect(bot.patch?.max_ki).toBeUndefined();
+    expect(bot.patch?.ki).toBeUndefined();
+    // The Dungeon Master's own amount decides when the step can be taken.
+    expect(levelPlan("onepiece", { ...base, next_cost: 500 }).ready).toBe(false);
   });
 });

@@ -5,7 +5,7 @@
 // The Dungeon Master may replace the amount the next step needs (`next_cost`); it applies to that one step.
 import { MAX_HP_CAP, MAX_KI_CAP, REALMS, STAGES, clamp, realmLabel } from "@/lib/game";
 import { EXP_FOR, addExp, toGrowth, type Growth } from "@/lib/growth";
-import { POWER_MAX, transformerPower } from "@/lib/power";
+import { POWER_MAX, powerLevel, transformerPower } from "@/lib/power";
 
 /** Highest plain level; the cost of the last ones already nears the EXP cap. */
 export const MAX_LEVEL = 40;
@@ -156,7 +156,7 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
 
   if (game === "dragonball" || game === "transformers") {
     const saiyan = game === "dragonball";
-    const have = saiyan ? Math.max(0, Math.floor(Number(c.power) || 0)) : transformerPower(c);
+    const have = saiyan ? powerLevel(c) : transformerPower(c);
     const usual = saiyan ? powerLevelNeeded(level) : transformerPowerNeeded(level);
     const top = level >= MAX_LEVEL || usual > POWER_MAX;
     const { cost, custom } = needed(c, usual);
@@ -174,8 +174,8 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
       patch,
       gives: `+${hpGain} maximum health; the proficiency bonus rises every four levels.`,
       rule: saiyan
-        ? "The power level is the level: every fight raises it by a tenth (at least 10), and each level needs ten times the power level of the one before."
-        : "A Transformer levels by its power: the Energon it holds plus the parts built into its body. Each level needs three times the power of the one before.",
+        ? "Every fight raises the power level by a tenth (at least 10), and training and exploring add to it too. Each level needs ten times the power level of the one before, and levelling up never takes any power level away."
+        : "A Transformer levels by its power: the Energon it holds, the parts built into its body and what fights, training and exploring have added. Each level needs three times the power of the one before, and levelling up never takes Energon or parts away.",
     };
   }
 
@@ -200,39 +200,24 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
   };
 }
 
-type FightPatch = Partial<Omit<LevelPatch, "growth" | "next_cost">> & { growth?: Growth; next_cost?: null };
+type FightPatch = { power?: number; growth?: Growth };
 
 /**
- * What one finished fight changes, in every game: the fight raises that game's own measure (a Dragon Ball
- * power level, EXP everywhere else) and the level, or Murim's cultivation stage, rises with it as soon as the
- * measure is enough. Nobody has to spend anything by hand after a fight.
+ * What one finished fight changes: it only adds to the game's own measure (a tenth of a Dragon Ball power level,
+ * fight EXP everywhere else). The level never rises by itself: the player or the Dungeon Master takes the step
+ * with `levelPlan`, for the amount the Dungeon Master asks.
  */
-export function afterFight(theme: string | null | undefined, c: Sheet, conMod = 0): FightPatch {
-  const saiyan = theme === "dragonball";
-  let out: FightPatch;
-  if (saiyan) {
-    const before = Math.max(0, Math.floor(Number(c.power) || 0));
-    out = { power: Math.min(POWER_MAX, before + fightPowerGain(before)) };
-  } else {
-    out = { growth: addExp(toGrowth(c.growth), EXP_FOR.fight) };
-  }
-  let sheet: Sheet = { ...c, ...out };
-  for (let i = 0; i < MAX_LEVEL; i++) {
-    const step = levelPlan(theme, sheet, conMod).patch;
-    if (!step) break;
-    const { growth, ...rest } = step;
-    // A power level is only reached, never spent, so a Dragon Ball fight leaves EXP alone.
-    out = saiyan ? { ...out, ...rest } : { ...out, ...rest, growth };
-    sheet = { ...sheet, ...rest, growth };
-  }
-  return out;
+export function afterFight(theme: string | null | undefined, c: Sheet): FightPatch {
+  if (theme !== "dragonball") return { growth: addExp(toGrowth(c.growth), EXP_FOR.fight) };
+  const before = Math.max(0, Math.floor(Number(c.power) || 0));
+  return { power: Math.min(POWER_MAX, before + fightPowerGain(powerLevel(c))) };
 }
 
 /** How each built-in game levels, for the home page and the help page. Keyed by the game's theme. */
 export const LEVELING_GUIDE: Record<string, { title: string; body: string }> = {
-  murim: { title: "Cultivation", body: "Fights, training and exploring give EXP, and enough of it breaks through 12 realms, each with Early, Middle, Late and Peak. A fight carries you up on its own. Every stage costs more, and each realm three times the last." },
-  onepiece: { title: "Level and bounty", body: "Fights, training and exploring give EXP, and every fight raises the level as soon as there is enough; each level costs half as much again as the last. The bounty is set by the Dungeon Master as your name spreads." },
-  dragonball: { title: "Power level", body: "The power level is the level. Every fight raises it by a tenth, and each level needs ten times the power level of the one before." },
-  transformers: { title: "Power", body: "A bot levels by its power: the Energon it holds plus parts built into its body. After every fight the level catches up with that power. Each level needs three times the power of the last." },
-  dnd5e: { title: "Levels 1 to 20", body: "Fights and play give EXP, and a fight raises the level as soon as there is enough, with a hit die each time; the proficiency bonus rises every four levels." },
+  murim: { title: "Cultivation", body: "Fights, training and exploring give EXP. When you have the amount your Dungeon Master asks, you or the Dungeon Master spend it to break through 12 realms, each with Early, Middle, Late and Peak." },
+  onepiece: { title: "Level and bounty", body: "Fights, training and exploring give EXP. You or the Dungeon Master spend it to level up, for the amount the Dungeon Master asks. The bounty is set by the Dungeon Master as your name spreads." },
+  dragonball: { title: "Power level", body: "Every fight raises the power level by a tenth; training and exploring add to it too. Reach the power level the Dungeon Master asks and you or the Dungeon Master level up. The power level is kept, never spent." },
+  transformers: { title: "Power", body: "A bot's power is the Energon it holds, the parts built into its body and what fights and exploring add. Reach the power the Dungeon Master asks and level up. Energon and parts are kept, never spent." },
+  dnd5e: { title: "Levels 1 to 20", body: "Fights and play give EXP. You or the Dungeon Master spend it to gain a level and a hit die, for the amount the Dungeon Master asks; the proficiency bonus rises every four levels." },
 };

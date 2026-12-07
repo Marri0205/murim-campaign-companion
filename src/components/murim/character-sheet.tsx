@@ -443,7 +443,12 @@ function CoreTab({ c, save, canEdit, canEditCore, rules, userId }: TabProps & { 
             up="Heal"
             canEdit={canEdit}
             canEditCore={canEditCore}
-            onChange={(hp) => void save({ hp })}
+            onChange={(hp) => {
+              const cond = toCondition(c.condition);
+              // Back above 0 health: the death saves start over.
+              const fresh = c.hp <= 0 && hp > 0 && cond.saves.successes + cond.saves.failures > 0;
+              void save(fresh ? { hp, condition: { ...cond, saves: { successes: 0, failures: 0 } } } : { hp });
+            }}
             onMax={(max_hp) => void save({ max_hp, hp: Math.min(c.hp, max_hp) })}
           />
           <Vital
@@ -1029,7 +1034,7 @@ export function CharacterSheet({
           <BiographyTab {...props} />
         </TabsContent>
         <TabsContent value="health">
-          <HealthTab {...props} />
+          <HealthTab {...props} userId={userId} />
         </TabsContent>
         <TabsContent value="techniques">
           <TechniquesTab {...props} userId={userId} />
