@@ -46,6 +46,8 @@ export const MARTIAL_PATHS = [
   {
     key: "shadow",
     name: "Shadow Assassin",
+    orthodox: "Night Warden",
+    demonic: "Blood Shade",
     hanzi: "影",
     description: "Strikes from darkness and binds the fallen as shadows.",
     starter: { name: "Silent Step Strike", description: "Vanish and strike from the target's shadow.", kiCost: 3, damage: "2d6" },
@@ -53,6 +55,8 @@ export const MARTIAL_PATHS = [
   {
     key: "sword",
     name: "Heavenly Sword",
+    orthodox: "Righteous Sword Saint",
+    demonic: "Demonic Sword",
     hanzi: "劍",
     description: "Sword-light that cuts ki itself.",
     starter: { name: "Plum Blossom Slash", description: "Five cuts in a single breath.", kiCost: 3, damage: "1d10+2" },
@@ -60,6 +64,8 @@ export const MARTIAL_PATHS = [
   {
     key: "fist",
     name: "Iron Fist",
+    orthodox: "Vajra Fist",
+    demonic: "Asura Fist",
     hanzi: "拳",
     description: "A tempered body that breaks steel.",
     starter: { name: "Mountain-Breaking Fist", description: "A ki-laden straight punch.", kiCost: 2, damage: "2d4+2" },
@@ -67,6 +73,8 @@ export const MARTIAL_PATHS = [
   {
     key: "spear",
     name: "Dragon Spear",
+    orthodox: "Azure Dragon Spear",
+    demonic: "Black Dragon Spear",
     hanzi: "槍",
     description: "Reach, momentum and a thunderous charge.",
     starter: { name: "Rising Dragon Thrust", description: "A spiralling thrust that pierces guard.", kiCost: 3, damage: "1d12" },
@@ -74,6 +82,8 @@ export const MARTIAL_PATHS = [
   {
     key: "poison",
     name: "Venom Hand",
+    orthodox: "Medicine Hand",
+    demonic: "Plague Hand",
     hanzi: "毒",
     description: "Needles, mist and patient death.",
     starter: { name: "Seven-Step Needle", description: "A poisoned needle thrown from the sleeve.", kiCost: 2, damage: "1d6+3" },
@@ -81,6 +91,8 @@ export const MARTIAL_PATHS = [
   {
     key: "spirit",
     name: "Spirit Sorcerer",
+    orthodox: "Heavenly Talisman Master",
+    demonic: "Soul Sorcerer",
     hanzi: "靈",
     description: "Talismans, formations and spirit flame.",
     starter: { name: "Ghost-Fire Talisman", description: "A burning talisman seeks its mark.", kiCost: 4, damage: "3d4" },
@@ -90,6 +102,36 @@ export const MARTIAL_PATHS = [
 export function pathInfo(key: string) {
   return MARTIAL_PATHS.find((p) => p.key === key) ?? MARTIAL_PATHS[0];
 }
+
+/** Which side a cultivator has ended up on. Every path stays open on every side; only its name changes. */
+export const ALIGNMENTS = [
+  { key: "neutral", label: "Unaligned (in between)" },
+  { key: "orthodox", label: "Righteous (orthodox)" },
+  { key: "demonic", label: "Demonic (evil)" },
+] as const;
+export type Alignment = (typeof ALIGNMENTS)[number]["key"];
+export const toAlignment = (v: unknown): Alignment => (v === "orthodox" || v === "demonic" ? v : "neutral");
+
+/** What a path is called on each side. */
+export function pathNameFor(key: string, alignment: unknown) {
+  const p = pathInfo(key);
+  const side = toAlignment(alignment);
+  return side === "orthodox" ? p.orthodox : side === "demonic" ? p.demonic : p.name;
+}
+
+/** The classes a Murim character follows: the saved list, or the single path of older characters. */
+export function classKeys(c: { martial_path: string; classes?: readonly string[] | null }): string[] {
+  const known = (c.classes ?? []).filter((k, i, all) => MARTIAL_PATHS.some((p) => p.key === k) && all.indexOf(k) === i);
+  return known.length > 0 ? known : [pathInfo(c.martial_path).key];
+}
+
+/** One line naming every class, as its side calls it. */
+export function classTitle(c: { martial_path: string; classes?: readonly string[] | null; alignment?: unknown }) {
+  return classKeys(c).map((k) => pathNameFor(k, c.alignment)).join(" / ");
+}
+
+/** A Murim character with no title belongs to no faction yet. */
+export const NAMELESS_TITLE = "Nameless Warrior";
 
 export function clamp(value: number, min: number, max: number) {
   if (!Number.isFinite(value)) return min;

@@ -1,0 +1,116 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+
+import { Panel } from "@/components/murim/bits";
+
+export const Route = createFileRoute("/_authenticated/help")({
+  head: () => ({
+    meta: [
+      { title: "Help — DND Plus" },
+      { name: "description", content: "What everything in DND Plus is and how to get there." },
+      { property: "og:title", content: "Help — DND Plus" },
+      { property: "og:description", content: "What everything in DND Plus is and how to get there." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: HelpPage,
+});
+
+type Topic = { name: string; what: string; where: string };
+const SECTIONS: { title: string; hanzi: string; to: "/characters" | "/campaigns" | "/solo" | "/systems" | "/messages"; open: string; topics: Topic[] }[] = [
+  {
+    title: "Characters",
+    hanzi: "名",
+    to: "/characters",
+    open: "Open Characters",
+    topics: [
+      { name: "Games", what: "Murim, One Piece, Dragon Ball, Transformers and D&D 5e are separate worlds. A character belongs to one game and can only enter campaigns of that game.", where: "Characters, then the tabs across the top." },
+      { name: "New character", what: "Random builds one for you; Customise lets you pick race, height, weight and stats. In Murim you pick one or more classes and start as a nameless warrior in no faction.", where: "Characters, then New character." },
+      { name: "Core", what: "Health and energy bars, rank, Armor Class, initiative, hit dice, speed, ability scores with their modifiers, saving throws, skills grouped under their stat, and identity.", where: "Open a character: the Core tab." },
+      { name: "Spells", what: "Level, spell attack and spell DC on top, then every special ability. Using one spends Ki, Stamina or Energon and rolls its damage.", where: "Open a character: the Spells tab." },
+      { name: "Training", what: "EXP, practice that builds masteries, armor, weapon, tool and language training, and ideals. In Murim, a practice done with intent can become a new technique at 100% mastery with Insight +5.", where: "Open a character: the Training tab." },
+      { name: "Shadows", what: "Shadows bound to the character, summoned with Ki.", where: "Open a character: the Shadows tab." },
+      { name: "Inventory", what: "Money, gear, treasures, body weight and carried weight. Heavy loads lower rolls. Equipping an item starts a mastery in it.", where: "Open a character: the Inventory tab." },
+      { name: "Bonds", what: "How NPCs feel about the character and their standing with factions.", where: "Open a character: the Bonds tab." },
+      { name: "Dice", what: "Any dice, stat checks, saving throws and skill checks with advantage or disadvantage.", where: "Open a character: the Dice tab." },
+    ],
+  },
+  {
+    title: "Campaigns",
+    hanzi: "戰",
+    to: "/campaigns",
+    open: "Open Campaigns",
+    topics: [
+      { name: "Join", what: "Type the invite code your Dungeon Master gave you, then add a character of the campaign's game.", where: "Campaigns, then Join with an invite code." },
+      { name: "Start one", what: "Pick the game, name the campaign and you become its Dungeon Master.", where: "Campaigns, then Start a campaign." },
+      { name: "Room", what: "The shared map, party, missions, places, story and everyone's rolls, live.", where: "Campaigns, then Enter room." },
+      { name: "Dungeon Master dashboard", what: "Edit any character, grant rewards, run combat, paint the map, place NPCs and hidden things, write the story and ask the AI helper for maps, NPCs, loot or an opening.", where: "Campaigns, then Dungeon Master dashboard." },
+      { name: "Delete", what: "Only the Dungeon Master can delete a campaign. Everyone in it gets a notice at the top of their screen and keeps their characters.", where: "Campaigns, then Delete campaign on your own campaign." },
+    ],
+  },
+  {
+    title: "Solo play",
+    hanzi: "獨",
+    to: "/solo",
+    open: "Open Solo play",
+    topics: [
+      { name: "AI Dungeon Master", what: "An adventure for one character, up to 60 turns a day. It needs the solo pass; admins need a solo code or the owner's approval.", where: "Solo play, then pick a character." },
+    ],
+  },
+  {
+    title: "Custom games",
+    hanzi: "創",
+    to: "/systems",
+    open: "Open Custom games",
+    topics: [
+      { name: "Your own game", what: "Make a game with your own stats, bars and ranks. Private games are free; making one public is a monthly plan, shown before you pay.", where: "Custom games (Games on a phone)." },
+    ],
+  },
+  {
+    title: "Messages",
+    hanzi: "友",
+    to: "/messages",
+    open: "Open Messages",
+    topics: [
+      { name: "Friends and messages", what: "Share your friend code, accept requests and write to friends and game creators. Admins can write to the site owner.", where: "The speech bubble at the top right." },
+      { name: "Privacy", what: "Choose whether friends see you online. Ghost mode hides you while messages still arrive.", where: "Messages, then Privacy." },
+      { name: "Notices", what: "News from the site, such as a campaign being deleted, shows at the top of every page until you dismiss it.", where: "Top of any page." },
+    ],
+  },
+];
+
+function HelpPage() {
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl text-gilded sm:text-3xl">Help</h1>
+        <p className="mt-1 text-sm text-muted-foreground">What each thing is and how to get there.</p>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {SECTIONS.map((s) => (
+          <Panel
+            key={s.title}
+            title={s.title}
+            hanzi={s.hanzi}
+            action={
+              <Link to={s.to} className="text-sm text-gold underline-offset-4 hover:underline">
+                {s.open}
+              </Link>
+            }
+          >
+            <dl className="space-y-3">
+              {s.topics.map((t) => (
+                <div key={t.name}>
+                  <dt className="font-display">{t.name}</dt>
+                  <dd className="text-sm text-muted-foreground">{t.what}</dd>
+                  <dd className="mt-0.5 text-xs text-gold">Where: {t.where}</dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+        ))}
+      </div>
+    </div>
+  );
+}

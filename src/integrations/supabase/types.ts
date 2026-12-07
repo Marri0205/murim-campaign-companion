@@ -209,11 +209,13 @@ export type Database = {
       }
       characters: {
         Row: {
+          alignment: string
           alt_mode: boolean
           backstory: string
           body_weight: number
           campaign_id: string | null
           charisma: number
+          classes: string[]
           constitution: number
           copper: number
           created_at: string
@@ -222,6 +224,7 @@ export type Database = {
           factions: NonNullable<Json>
           fighting_mastery: number
           gold: number
+          growth: NonNullable<Json>
           height: number
           hp: number
           id: string
@@ -253,11 +256,13 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          alignment?: string
           alt_mode?: boolean
           backstory?: string
           body_weight?: number
           campaign_id?: string | null
           charisma?: number
+          classes?: string[]
           constitution?: number
           copper?: number
           created_at?: string
@@ -266,6 +271,7 @@ export type Database = {
           factions?: NonNullable<Json>
           fighting_mastery?: number
           gold?: number
+          growth?: NonNullable<Json>
           height?: number
           hp?: number
           id?: string
@@ -296,11 +302,13 @@ export type Database = {
           wisdom?: number
         }
         Update: {
+          alignment?: string
           alt_mode?: boolean
           backstory?: string
           body_weight?: number
           campaign_id?: string | null
           charisma?: number
+          classes?: string[]
           constitution?: number
           copper?: number
           created_at?: string
@@ -309,6 +317,7 @@ export type Database = {
           factions?: NonNullable<Json>
           fighting_mastery?: number
           gold?: number
+          growth?: NonNullable<Json>
           height?: number
           hp?: number
           id?: string
@@ -804,6 +813,36 @@ export type Database = {
           },
         ]
       }
+      notifications: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       npcs: {
         Row: {
           campaign_id: string
@@ -1252,6 +1291,7 @@ export type Database = {
     Functions: {
       accept_friend: { Args: { _id: string }; Returns: undefined }
       can_message: { Args: { _from: string; _to: string }; Returns: boolean }
+      delete_campaign: { Args: { _campaign_id: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

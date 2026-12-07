@@ -49,3 +49,8 @@
 - [x] Transformers vehicle mode that makes movement faster
 - [x] In every game, hit dice, HP, AC and the like rise from the stat modifiers
 - [x] One Piece: when the Dungeon Master grants a Devil Fruit its abilities are added to the character, and each move costs stamina
+- [x] Murim: several classes, nameless start with no faction, class names change with the side
+- [x] Skills grouped under their stat; Spells area with level, spell attack and DC
+- [x] Training: mastery by practice and intent, EXP, gained armor/weapon/tool/language training, ideals
+- [x] Delete a campaign and notify everyone in it — notice delivery to another player waits on a second account to check
+- [x] Home screen covers everything; Help page

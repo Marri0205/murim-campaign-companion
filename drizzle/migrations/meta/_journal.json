@@ -127,6 +127,13 @@
       "when": 1796601700515,
       "tag": "0017_character_proficiencies",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796603119033,
+      "tag": "0018_growth_classes_campaign_delete",
+      "breakpoints": true
     }
   ]
 }

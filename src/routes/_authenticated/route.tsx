@@ -1,13 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
-import { Bot, Dices, LogOut, MessageCircle, Swords, Users } from "lucide-react";
+import { Bell, Bot, CircleHelp, Dices, LogOut, MessageCircle, Swords, Users, X } from "lucide-react";
 import { useEffect } from "react";
 
 import { Seal } from "@/components/murim/brand";
 import { PaymentTestModeBanner } from "@/components/payment-test-banner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { contactsQuery } from "@/lib/data";
+import { contactsQuery, dismissNotice, noticesQuery } from "@/lib/data";
 
 // The session lives in the browser, so this gate runs client-side only.
 export const Route = createFileRoute("/_authenticated")({
@@ -33,6 +33,14 @@ function AuthenticatedLayout() {
   // Unread messages and friend requests, shown on the Messages button.
   const contacts = useQuery({ ...contactsQuery(), refetchInterval: 30_000 });
   const waiting = (contacts.data ?? []).reduce((n, c) => n + c.unread + (c.relation === "incoming" ? 1 : 0), 0);
+
+  // Notices sent by the site, such as a campaign being deleted by its Dungeon Master.
+  const notices = useQuery({ ...noticesQuery(), refetchInterval: 30_000 });
+  const dismiss = async (id: string) => {
+    queryClient.setQueryData(noticesQuery().queryKey, (list) => list?.filter((n) => n.id !== id));
+    await dismissNotice(id).catch(() => undefined);
+    await queryClient.invalidateQueries({ queryKey: ["notices"] });
+  };
 
   // Tells friends this person is here. What friends actually see is decided in the database (privacy, ghost mode).
   useEffect(() => {
@@ -87,6 +95,14 @@ function AuthenticatedLayout() {
                 </span>
               ) : null}
             </Link>
+            <Link
+              to="/help"
+              aria-label="Help"
+              className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-gold"
+            >
+              <CircleHelp aria-hidden="true" className="size-5" />
+              <span className="hidden md:inline">Help</span>
+            </Link>
             <Button variant="ghost" size="sm" aria-label="Sign out" onClick={() => void signOut()}>
               <LogOut /> <span className="hidden sm:inline">Sign out</span>
             </Button>
@@ -94,6 +110,19 @@ function AuthenticatedLayout() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-3 pb-[calc(5.5rem_+_env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:py-6">
+        {(notices.data ?? []).length > 0 ? (
+          <ul className="mb-4 space-y-2" aria-label="Notices">
+            {(notices.data ?? []).map((n) => (
+              <li key={n.id} role="status" className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-md border border-gold/50 bg-card p-3 text-sm">
+                <Bell aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-gold" />
+                <p className="min-w-0">{n.body}</p>
+                <Button size="icon" variant="ghost" className="-my-1.5 shrink-0" aria-label="Dismiss notice" onClick={() => void dismiss(n.id)}>
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <Outlet />
       </main>
       {/* Phones get a thumb-reach tab bar, like the D&D app; larger screens use the links in the header. */}

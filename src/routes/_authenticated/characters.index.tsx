@@ -80,7 +80,8 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [path, setPath] = useState<string>("shadow");
+  const [paths, setPaths] = useState<string[]>(["shadow"]);
+  const togglePath = (key: string) => setPaths((now) => (now.includes(key) ? (now.length > 1 ? now.filter((k) => k !== key) : now) : [...now, key]));
   const [scores, setScores] = useState(BASE);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
@@ -119,8 +120,8 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
     setBusy(true);
     const random = mode === "random";
     const build = random ? randomBuild(theme) : { race: race.trim().slice(0, 60), height, weight };
-    const chosenPath = random ? randomPath() : path;
-    const starter = pathInfo(chosenPath).starter;
+    const chosen = random ? [randomPath()] : paths;
+    const chosenPath = chosen[0] ?? "shadow";
     const { data, error } = await supabase
       .from("characters")
       .insert({
@@ -137,8 +138,9 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
             }
           : {
               martial_path: chosenPath,
+              classes: chosen,
               ...(random ? randomPointBuy() : scores),
-              techniques: [{ id: crypto.randomUUID(), ...starter }],
+              techniques: chosen.map((k) => ({ id: crypto.randomUUID(), ...pathInfo(k).starter })),
             }),
       })
       .select("id")
@@ -183,7 +185,7 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
               <input
                 name="title"
                 maxLength={80}
-                placeholder="The Midnight Blade"
+                placeholder={system ? "Earned in play" : "Nameless Warrior until you earn one"}
                 className="field mt-1"
               />
             </label>
@@ -317,15 +319,15 @@ function CreateCharacter({ defaultSystemId }: { defaultSystemId: string }) {
           ) : null}
 
           <fieldset className={system || mode === "random" ? "hidden" : undefined}>
-            <legend className="mb-2 text-sm">Martial path</legend>
+            <legend className="mb-2 text-sm">Classes (pick one or more)</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {MARTIAL_PATHS.map((p) => (
                 <button
                   key={p.key}
                   type="button"
-                  aria-pressed={path === p.key}
-                  onClick={() => setPath(p.key)}
-                  className={`rounded-md border p-3 text-left transition-colors ${path === p.key ? "border-gold bg-accent/50" : "border-border bg-background/50 hover:bg-accent/30"}`}
+                  aria-pressed={paths.includes(p.key)}
+                  onClick={() => togglePath(p.key)}
+                  className={`rounded-md border p-3 text-left transition-colors ${paths.includes(p.key) ? "border-gold bg-accent/50" : "border-border bg-background/50 hover:bg-accent/30"}`}
                 >
                   <span aria-hidden="true" className="font-hanzi text-2xl text-crimson">
                     {p.hanzi}

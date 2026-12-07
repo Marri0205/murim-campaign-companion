@@ -4,6 +4,8 @@ import { toast } from "sonner";
 
 import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
 import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
+import { ClassEditor, SpellHeader, TrainingTab } from "@/components/murim/growth-panels";
+import { EXP_FOR, toGrowth, touchMastery } from "@/lib/growth";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
@@ -15,9 +17,9 @@ import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
 import { HAKI_TYPES, VEHICLE_SPEED, altModeName, combatNumbers, toPirateTraits, type PirateTraits } from "@/lib/power";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
-  MARTIAL_PATHS,
   MAX_HP_CAP,
   MAX_KI_CAP,
+  NAMELESS_TITLE,
   REALMS,
   SHADOW_RANKS,
   STAGES,
@@ -249,7 +251,7 @@ function AbilitiesPanel({ c, save, canEditCore, rules }: TabProps) {
     checkSpec({ score, statKey, proficiency: trainedBonus(levelOf(key), rules.power.proficiency), mode: "normal", load }).modifier;
   const skills = SKILLS.flatMap((k) => {
     const stat = abilityStat(rules.stats, k.ability);
-    return stat ? [{ ...k, short: stat.short, modifier: bonus(stat.value, k.ability, skillProfKey(k.key)) }] : [];
+    return stat ? [{ ...k, short: stat.short, statKey: stat.key, modifier: bonus(stat.value, k.ability, skillProfKey(k.key)) }] : [];
   });
   const perception = skills.find((k) => k.key === "perception");
   // None, then half, then proficient; a choice equal to the automatic one is not kept, so it keeps following the stats.
@@ -319,18 +321,31 @@ function AbilitiesPanel({ c, save, canEditCore, rules }: TabProps) {
       {skills.length > 0 ? (
         <>
           <h3 className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">Skills</h3>
-          <ul className="mt-1 grid gap-x-4 sm:grid-cols-2" aria-label="Skills">
-            {skills.map((k) => (
-              <TrainedRow
-                key={k.key}
-                name={k.label}
-                hint={k.short}
-                level={levelOf(skillProfKey(k.key))}
-                modifier={k.modifier}
-                onCycle={canEditCore ? () => cycle(skillProfKey(k.key)) : undefined}
-              />
-            ))}
-          </ul>
+          <div className="mt-1 grid gap-3 sm:grid-cols-2" role="group" aria-label="Skills">
+            {rules.stats
+              .filter((a) => skills.some((k) => k.statKey === a.key))
+              .map((a) => (
+                <section key={a.key} className="rounded-lg border border-gold/40 bg-background/50 px-2 pb-1 pt-2">
+                  <h4 className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-1 font-display text-sm">
+                    <span className="truncate">{a.label}</span>
+                    <span className="tabular-nums text-gold">{formatMod(abilityMod(a.value))}</span>
+                  </h4>
+                  <ul aria-label={`${a.label} skills`}>
+                    {skills
+                      .filter((k) => k.statKey === a.key)
+                      .map((k) => (
+                        <TrainedRow
+                          key={k.key}
+                          name={k.label}
+                          level={levelOf(skillProfKey(k.key))}
+                          modifier={k.modifier}
+                          onCycle={canEditCore ? () => cycle(skillProfKey(k.key)) : undefined}
+                        />
+                      ))}
+                  </ul>
+                </section>
+              ))}
+          </div>
         </>
       ) : null}
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
@@ -575,21 +590,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
               )}
             </div>
           </div>
-          <label className={rules.system ? "hidden" : "block text-xs uppercase tracking-wider text-muted-foreground"}>
-            Martial path
-            <select
-              className="field mt-1"
-              value={c.martial_path}
-              disabled={!canEditCore}
-              onChange={(e) => void save({ martial_path: e.target.value })}
-            >
-              {MARTIAL_PATHS.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          {rules.system ? null : <ClassEditor c={c} save={save} canEditCore={canEditCore} />}
           <label className="block text-xs uppercase tracking-wider text-muted-foreground">
             Backstory
             <textarea
@@ -636,7 +637,7 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
       toast.error(`Not enough ${energy} for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
       return;
     }
-    await save({ ki: spent.ki });
+    await save({ ki: spent.ki, growth: touchMastery(toGrowth(c.growth), t.name, 0.5, EXP_FOR.technique, newId) });
     const dice = parseDice(t.damage);
     if (dice) {
       const r = await roll(dice, t.name);
@@ -647,8 +648,9 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
   };
 
   return (
-    <Panel title="Techniques" hanzi="技" action={<span className="text-sm tabular-nums text-ki">{energy} {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
-      {c.techniques.length === 0 ? <EmptyNote>No techniques learned yet.</EmptyNote> : null}
+    <Panel title="Spells and techniques" hanzi="技" action={<span className="text-sm tabular-nums text-ki">{energy} {c.ki.toLocaleString()} / {c.max_ki.toLocaleString()}</span>}>
+      <SpellHeader c={c} rules={rules} />
+      {c.techniques.length === 0 ? <EmptyNote>No special abilities learned yet.</EmptyNote> : null}
       <ul className="space-y-2">
         {c.techniques.map((t) => (
           <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-background/50 p-3">
@@ -863,7 +865,14 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
                   {canEdit ? (
                     <div className="flex shrink-0 items-center gap-1">
                       {kind !== "item" ? (
-                        <Button variant="outline" onClick={() => patchItem(i.id, { equipped: !i.equipped })}>
+                        <Button variant="outline" onClick={() =>
+                            i.equipped
+                              ? patchItem(i.id, { equipped: false })
+                              : void save({
+                                  inventory: c.inventory.map((x) => (x.id === i.id ? { ...x, equipped: true } : x)),
+                                  growth: touchMastery(toGrowth(c.growth), i.name, 1, EXP_FOR.equip, newId),
+                                })
+                          }>
                           {i.equipped ? "Unequip" : "Equip"}
                         </Button>
                       ) : (
@@ -1058,7 +1067,7 @@ export function CharacterSheet({
         <div className="min-w-0">
           <h1 className="truncate text-xl text-gilded sm:text-3xl">{c.name}</h1>
           <p className="truncate text-sm text-muted-foreground">
-            {c.title ? `${c.title} · ` : ""}
+            {c.title ? `${c.title} · ` : rules.system ? "" : `${NAMELESS_TITLE} · `}
             {c.race ? `${c.race} · ` : ""}
             {rules.pathName} · {rules.rank}
           </p>
@@ -1081,7 +1090,8 @@ export function CharacterSheet({
       <Tabs defaultValue="core">
         <TabsList className="no-scrollbar sticky top-[3.25rem] z-30 -mx-3 h-auto w-[calc(100%_+_1.5rem)] justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-background/95 px-3 backdrop-blur-md *:px-3.5 *:py-2 sm:static sm:mx-0 sm:w-full sm:flex-wrap sm:rounded-lg sm:border-0 sm:bg-muted sm:px-1 sm:backdrop-blur-none sm:*:px-3 sm:*:py-1 *:data-[state=active]:text-gold">
           <TabsTrigger value="core">Core</TabsTrigger>
-          <TabsTrigger value="techniques">Techniques</TabsTrigger>
+          <TabsTrigger value="techniques">Spells</TabsTrigger>
+          <TabsTrigger value="training">Training</TabsTrigger>
           <TabsTrigger value="shadows">Shadows</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
           <TabsTrigger value="bonds">Bonds</TabsTrigger>
@@ -1092,6 +1102,9 @@ export function CharacterSheet({
         </TabsContent>
         <TabsContent value="techniques">
           <TechniquesTab {...props} userId={userId} />
+        </TabsContent>
+        <TabsContent value="training">
+          <TrainingTab {...props} />
         </TabsContent>
         <TabsContent value="shadows">
           <ShadowsTab {...props} />

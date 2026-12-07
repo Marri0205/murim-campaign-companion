@@ -5,7 +5,7 @@ import { Seal } from "@/components/murim/brand";
 import { GAMES } from "@/lib/games";
 
 const DESCRIPTION =
-  "D&D 5e-style tabletop games in one place: Murim, One Piece, Dragon Ball and Transformers, each with its own stats and look. Play live with your Dungeon Master.";
+  "D&D 5e-style tabletop games in one place: Murim, One Piece, Dragon Ball, Transformers and D&D 5e. Character sheets, spells, training, maps, campaigns and solo play.";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -22,12 +22,18 @@ export const Route = createFileRoute("/")({
 });
 
 const FEATURES = [
-  ["境", "Twelve realms", "Rise from Third-Rate Warrior to King of Assassins, four stages at a time."],
-  ["氣", "HP and Ki", "Living bars that track every wound and every technique you unleash."],
-  ["影", "Shadow army", "Extract the fallen, summon them with Ki and command your legion."],
-  ["骰", "5e dice", "Advantage, disadvantage, ability checks and criticals, shared with the table."],
-  ["令", "Missions and atlas", "Contracts, sects and forbidden places, revealed by your Dungeon Master."],
-  ["戰", "Live campaigns", "Join with an invite code. Every change reaches the whole table at once."],
+  ["戲", "Five games, each its own world", "Murim, One Piece, Dragon Ball, Transformers and D&D 5e, with their own races, stats, power systems and look. All free.", "/characters"],
+  ["體", "5e character sheets", "Ability scores and modifiers, saving throws, skills grouped under their stat, proficiency, Armor Class, hit dice and speed.", "/characters"],
+  ["技", "Spells and special abilities", "Spell attack and save DC on top, every technique below, paid for with Ki, Stamina or Energon.", "/characters"],
+  ["練", "Training and mastery", "Practise with intent to grow a mastery and earn EXP. Gear, languages and ideals are gained as you play.", "/characters"],
+  ["戰", "Live campaigns", "Join with an invite code. Health, rolls and the map reach the whole table at once.", "/campaigns"],
+  ["圖", "World maps", "One map per world with famous places, tokens the party moves, and hidden things found by a good roll.", "/campaigns"],
+  ["主", "Dungeon Master tools", "Edit stats, grant rewards, run combat, write the story, place NPCs with their own loot, and see every roll.", "/campaigns"],
+  ["靈", "AI helper", "Generates maps, NPCs, loot and an opening story that places each character where they begin.", "/campaigns"],
+  ["獨", "Solo play", "No table tonight? An AI Dungeon Master runs an adventure for one character with the solo pass.", "/solo"],
+  ["創", "Your own game", "Build a custom game with your own stats and ranks for free, and keep it private to your campaigns.", "/systems"],
+  ["骰", "5e dice", "Advantage, disadvantage, saves, skill checks and criticals, with carried weight counted in.", "/characters"],
+  ["友", "Friends and messages", "Add friends by code, message them and game creators, and go ghost when you want quiet.", "/messages"],
 ] as const;
 
 function Index() {
@@ -92,16 +98,25 @@ function Index() {
       <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-8">
         <h2 className="text-center text-sm uppercase tracking-[0.3em] text-gold">Everything at the table</h2>
         <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(([hanzi, title, body]) => (
-            <li key={title} className="panel p-5">
-              <span aria-hidden="true" className="font-hanzi text-4xl text-crimson">
-                {hanzi}
-              </span>
-              <h3 className="mt-2 text-lg">{title}</h3>
-              <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+          {FEATURES.map(([hanzi, title, body, to]) => (
+            <li key={title}>
+              <Link to={to} className="panel block h-full p-5 transition-colors hover:border-gold/60">
+                <span aria-hidden="true" className="font-hanzi text-4xl text-crimson">
+                  {hanzi}
+                </span>
+                <h3 className="mt-2 text-lg">{title}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{body}</p>
+              </Link>
             </li>
           ))}
         </ul>
+        <p className="mt-8 text-center text-sm text-muted-foreground">
+          Not sure where something is?{" "}
+          <Link to="/help" className="text-gold underline-offset-4 hover:underline">
+            Open the help page
+          </Link>
+          .
+        </p>
       </section>
     </main>
   );

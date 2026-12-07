@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { systemsQuery, type Character, type GameSystem } from "@/lib/data";
-import { ATTRIBUTES, pathInfo } from "@/lib/game";
+import { ATTRIBUTES, classTitle, pathInfo } from "@/lib/game";
 import { standing, type Standing } from "@/lib/power";
 import { findRace } from "@/lib/races";
 
@@ -30,7 +30,7 @@ export function rulesFor(c: Character, systems: GameSystem[] | undefined): Sheet
       hpLabel: "HP",
       energyLabel: "Ki",
       badge: path.hanzi,
-      pathName: path.name,
+      pathName: classTitle(c),
       rank: standing("murim", c).rank,
       power: standing("murim", c),
       usualWeight: findRace("murim", c.race)?.weight,

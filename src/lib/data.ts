@@ -8,13 +8,16 @@ import { notFound } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import type { Bond, FactionRep, Item, Shadow, Technique } from "@/lib/game";
+import type { Growth } from "@/lib/growth";
 import type { HiddenThing } from "@/lib/world";
 
 type CharacterRow = Tables<"characters">;
 export type Character = Omit<
   CharacterRow,
-  "techniques" | "shadows" | "inventory" | "relationships" | "factions" | "custom_stats"
+  "techniques" | "shadows" | "inventory" | "relationships" | "factions" | "custom_stats" | "growth"
 > & {
+  /** Read it through `toGrowth()`: an untouched character has an empty record. */
+  growth: Growth | Record<string, never>;
   custom_stats: Record<string, number>;
   techniques: Technique[];
   shadows: Shadow[];
@@ -433,5 +436,28 @@ export async function logRoll(roll: {
   detail: string;
 }) {
   const { error } = await supabase.from("dice_rolls").insert(roll);
+  fail(error);
+}
+
+export type Notice = Tables<"notifications">;
+/** Notices sent to the signed-in person, newest first. */
+export const noticesQuery = () =>
+  queryOptions({
+    queryKey: ["notices"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(20);
+      fail(error);
+      return data ?? [];
+    },
+  });
+
+export async function dismissNotice(id: string) {
+  const { error } = await supabase.from("notifications").delete().eq("id", id);
+  fail(error);
+}
+
+/** Deletes a campaign for good; the database tells everyone in it and releases their characters. */
+export async function deleteCampaign(id: string) {
+  const { error } = await supabase.rpc("delete_campaign", { _campaign_id: id });
   fail(error);
 }

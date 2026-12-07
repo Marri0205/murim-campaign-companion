@@ -172,3 +172,17 @@ export function altModeName(raw: unknown) {
   const v = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>)["alt_mode_name"] : "";
   return typeof v === "string" ? v.trim().slice(0, 60) : "";
 }
+
+/**
+ * Spell numbers as in 5e, for any game's special abilities: the attack bonus is proficiency plus the casting
+ * stat's modifier and the save DC is 8 plus the same. The casting stat is the highest of Intelligence, Wisdom
+ * and Charisma, or the character's highest stat in a game that has none of them.
+ */
+export function spellNumbers(stats: readonly { key?: string; label: string; value: number }[], proficiency: number) {
+  const named = (n: string) => stats.find((s) => s.key === n) ?? stats.find((s) => s.label.trim().toLowerCase() === n);
+  const mental = ["intelligence", "wisdom", "charisma"].flatMap((n) => named(n) ?? []);
+  const pool = mental.length > 0 ? mental : [...stats];
+  const cast = pool.reduce<{ label: string; value: number } | undefined>((best, s) => (!best || s.value > best.value ? s : best), undefined);
+  const mod = Math.floor(((cast?.value ?? 10) - 10) / 2);
+  return { stat: cast?.label ?? "", attack: proficiency + mod, dc: 8 + proficiency + mod };
+}

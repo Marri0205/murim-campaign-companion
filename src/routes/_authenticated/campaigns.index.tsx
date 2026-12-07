@@ -8,7 +8,18 @@ import { Button } from "@/components/ui/button";
 import { useSystems } from "@/hooks/use-systems";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
-import { campaignsQuery } from "@/lib/data";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { campaignsQuery, deleteCampaign } from "@/lib/data";
 import { campaignGameChoices, gameOf } from "@/lib/games";
 
 export const Route = createFileRoute("/_authenticated/campaigns/")({
@@ -48,6 +59,16 @@ function CampaignsPage() {
     }
     await queryClient.invalidateQueries({ queryKey: ["campaigns"] });
     await navigate({ to: "/campaigns/$id", params: { id: data } });
+  };
+
+  const remove = async (id: string, name: string) => {
+    try {
+      await deleteCampaign(id);
+      toast.success(`${name} was deleted`, { description: "Everyone in it has been told." });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "The campaign could not be deleted");
+    }
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ["campaigns"] }), queryClient.invalidateQueries({ queryKey: ["characters"] })]);
   };
 
   const create = async (e: FormEvent<HTMLFormElement>) => {
@@ -130,6 +151,27 @@ function CampaignsPage() {
                       Dungeon Master dashboard
                     </Link>
                   </Button>
+                ) : null}
+                {isDm ? (
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="ghost" className="text-crimson hover:text-crimson">
+                        Delete campaign
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Delete {c.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Its map, story, missions, characters met and rolls are removed for good. Everyone in the campaign gets a notice, and their characters are released and kept.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Keep</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => void remove(c.id, c.name)}>Delete campaign</AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 ) : null}
               </div>
             </li>
