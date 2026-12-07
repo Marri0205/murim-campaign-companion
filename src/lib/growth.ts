@@ -46,6 +46,8 @@ export type Growth = {
   log: Gain[];
   /** The basic amounts its player set, used while the character is in no campaign (a campaign has its own). */
   rewards: Rewards;
+  /** The player set those amounts at the start: from then on they cannot be changed (the database refuses it). */
+  rewardsLocked: boolean;
   /** Plain level, for games that have no ranking of their own to level through. Starts at 1. */
   level: number;
   ideals: string;
@@ -74,6 +76,7 @@ export function toGrowth(raw: unknown): Growth {
     exp: Math.round(num(o["exp"], MAX_EXP)),
     fights: Math.round(num(o["fights"], 1e9)),
     rewards: toRewards(o["rewards"]),
+    rewardsLocked: o["rewardsLocked"] === true,
     log: (Array.isArray(o["log"]) ? o["log"] : []).flatMap((e: unknown) => {
       if (!e || typeof e !== "object") return [];
       const x = e as Record<string, unknown>;
@@ -149,13 +152,17 @@ export function touchMastery(g: Growth, name: string, percent: number, exp: numb
   return addExp({ ...g, masteries: found ? g.masteries.map((m) => (m.id === found.id ? next : m)) : [...g.masteries, next] }, exp);
 }
 
-/** One session of practising an action, with or without an intent behind it. */
-export function practise(g: Growth, session: { name: string; intent: string; reps: number }, newId: () => string): Growth {
+/**
+ * One session of practising an action, with or without an intent behind it. `rate` is the amount set for a
+ * training session: the session gives that much for every step `practiceExp` counts, so training always gives
+ * a little, more for more repetitions, and the Dungeon Master decides how much.
+ */
+export function practise(g: Growth, session: { name: string; intent: string; reps: number }, newId: () => string, rate = 1): Growth {
   const reps = Math.min(MAX_REPS, Math.max(0, Math.floor(session.reps) || 0));
   if (reps === 0) return g;
   const existing = g.masteries.find((m) => sameName(m.name, session.name));
   const hasIntent = Boolean(session.intent.trim() || existing?.intent);
-  return touchMastery(g, session.name, practiceGain(reps, hasIntent), practiceExp(reps), newId, session.intent, reps);
+  return touchMastery(g, session.name, practiceGain(reps, hasIntent), Math.round(practiceExp(reps) * Math.max(0, rate)), newId, session.intent, reps);
 }
 
 /**

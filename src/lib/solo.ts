@@ -48,3 +48,15 @@ export function soloPassActive(pass: SoloPass | null | undefined, now: Date = ne
 export function soloAllowed(who: { owner: boolean; granted: boolean; pass: SoloPass | null | undefined }, now: Date = new Date()) {
   return who.owner || who.granted || soloPassActive(who.pass, now);
 }
+
+/**
+ * Takes the gain the AI Dungeon Master decided out of its reply: a last line `[[GAIN: <number> | <reason>]]`.
+ * The line never reaches the player, and the amount is capped at the largest amount of the standards.
+ */
+export function takeGain(reply: string, cap: number): { text: string; gain: { amount: number; what: string } | null } {
+  const found = /\[\[GAIN:\s*(\d{1,9})\s*\|\s*([^\]]{1,80})\]\]/.exec(reply);
+  const text = reply.replace(/\[\[GAIN:[^\]]*\]\]/g, "").trim();
+  const amount = found ? Math.min(Math.max(1, Math.floor(cap)), Number(found[1])) : 0;
+  const what = (found?.[2] ?? "").trim();
+  return { text, gain: amount >= 1 && what ? { amount, what } : null };
+}

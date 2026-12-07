@@ -111,6 +111,7 @@ function Belongings({ npc, characters, campaignId, onChange }: { npc: Npc; chara
           <option value="item">Item</option>
           <option value="equipment">Equipment</option>
           <option value="treasure">Treasure</option>
+          <option value="weapon">Weapon</option>
         </select>
         <input name="qty" type="number" min={1} defaultValue={1} aria-label="Quantity" className="field" />
         <input name="weight" type="number" min={0} step="0.1" aria-label="Weight in pounds" placeholder="lb" className="field" />

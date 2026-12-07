@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { FIGHT_DIFFICULTIES } from "@/lib/leveling";
 import { ACTION_KEYS, MAX_AWARD, MAX_DEEDS, toRewards, type Deed, type Rewards } from "@/lib/rewards";
 
-const ACTION_LABELS = { explore: "Exploring", technique: "Using an ability", equip: "Equipping gear" } as const;
+const ACTION_LABELS = { practice: "Training session", explore: "Exploring", technique: "Using an ability", equip: "Equipping gear" } as const;
 
 /**
  * The basic amounts each kind of fight, action and deed gives, in the game's own unit. An empty fight box keeps
  * the game's usual amount. Saved by whoever owns the amounts: the Dungeon Master for a campaign, the player otherwise.
  */
-export function RewardsEditor({ value, unit, theme, onSave }: { value: Rewards; unit: string; theme: string; onSave: (next: Rewards) => Promise<void> | void }) {
+export function RewardsEditor({ value, unit, theme, onSave, submitLabel = "Save amounts" }: { value: Rewards; unit: string; theme: string; onSave: (next: Rewards) => Promise<void> | void; submitLabel?: string }) {
   const [deeds, setDeeds] = useState<Deed[]>(value.deeds);
   const usual = (d: (typeof FIGHT_DIFFICULTIES)[number]) => (theme === "dragonball" ? `${Math.round(d.rate * 100)}% of power level` : `usual: ${d.exp}`);
 
@@ -39,7 +39,7 @@ export function RewardsEditor({ value, unit, theme, onSave }: { value: Rewards; 
       </fieldset>
       <fieldset>
         <legend className="text-xs uppercase tracking-wider text-muted-foreground">Actions ({unit})</legend>
-        <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {ACTION_KEYS.map((k) => (
             <label key={k} className="block text-sm">
               {ACTION_LABELS[k]}
@@ -74,7 +74,7 @@ export function RewardsEditor({ value, unit, theme, onSave }: { value: Rewards; 
           </Button>
         ) : null}
       </fieldset>
-      <Button type="submit">Save amounts</Button>
+      <Button type="submit">{submitLabel}</Button>
     </form>
   );
 }

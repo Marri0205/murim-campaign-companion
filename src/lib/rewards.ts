@@ -3,7 +3,7 @@
 
 export const DIFFICULTY_KEYS = ["easy", "even", "hard", "deadly", "legendary"] as const;
 export type FightDifficulty = (typeof DIFFICULTY_KEYS)[number];
-export const ACTION_KEYS = ["explore", "technique", "equip"] as const;
+export const ACTION_KEYS = ["practice", "explore", "technique", "equip"] as const;
 export type ActionKey = (typeof ACTION_KEYS)[number];
 export type Deed = { label: string; amount: number };
 
@@ -12,7 +12,7 @@ export const MAX_AWARD = 1_000_000;
 export const MAX_DEEDS = 12;
 
 /** What things give until someone sets their own amounts. */
-export const USUAL_ACTIONS: Record<ActionKey, number> = { explore: 1, technique: 1, equip: 1 };
+export const USUAL_ACTIONS: Record<ActionKey, number> = { practice: 1, explore: 1, technique: 1, equip: 1 };
 export const USUAL_DEEDS: readonly Deed[] = [
   { label: "Finished a quest", amount: 10 },
   { label: "Made a discovery", amount: 5 },
@@ -23,7 +23,7 @@ export const USUAL_DEEDS: readonly Deed[] = [
 export type Rewards = {
   /** Amount for each kind of fight; null means the game's usual amount. */
   fights: Record<FightDifficulty, number | null>;
-  /** Small things a character does by themselves: exploring, using an ability, equipping gear. */
+  /** Small things a character does by themselves: a training session (`practice`, more for more repetitions), exploring, using an ability, equipping gear. */
   actions: Record<ActionKey, number>;
   /** Ready-made rewards for anything else. */
   deeds: Deed[];
@@ -54,6 +54,7 @@ export function toRewards(raw: unknown): Rewards {
   return {
     fights: { easy: amount(f["easy"], 0), even: amount(f["even"], 0), hard: amount(f["hard"], 0), deadly: amount(f["deadly"], 0), legendary: amount(f["legendary"], 0) },
     actions: {
+      practice: amount(a["practice"], 0) ?? USUAL_ACTIONS.practice,
       explore: amount(a["explore"], 0) ?? USUAL_ACTIONS.explore,
       technique: amount(a["technique"], 0) ?? USUAL_ACTIONS.technique,
       equip: amount(a["equip"], 0) ?? USUAL_ACTIONS.equip,

@@ -183,6 +183,13 @@
       "when": 1796607835602,
       "tag": "0025_campaign_rewards",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796608486901,
+      "tag": "0026_lock_character_standards",
+      "breakpoints": true
     }
   ]
 }

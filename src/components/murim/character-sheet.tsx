@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { EditableText, EmptyNote, Meter, NumField, Panel } from "@/components/murim/bits";
 import { DiceRoller, useRoller } from "@/components/murim/dice-roller";
 import { FightingTab, PowerStrip } from "@/components/murim/fight-panels";
-import { ClassEditor, SpellHeader, TrainingTab } from "@/components/murim/growth-panels";
+import { ClassEditor, SpellHeader, TrainedList, TrainingTab } from "@/components/murim/growth-panels";
 import { BiographyTab, HealthTab, PersonalPanel, Portrait } from "@/components/murim/profile-panels";
 import { frozenByDeath, toCondition } from "@/lib/profile";
 import { logGain, toGrowth, touchMastery } from "@/lib/growth";
@@ -720,7 +720,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const theme = themeOf(rules);
   const rewards = useRewards(c);
   const treasure = treasureLabel(theme);
-  const kindLabel: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: `${treasure}s` };
+  const kindLabel: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: `${treasure}s`, weapon: "Weapons" };
   const weight = carriedWeight(c.inventory);
   const strength = rules.system ? 10 : c.strength;
   const bodyWeight = Number(c.body_weight);
@@ -811,6 +811,11 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
                           </Button>
                         </>
                       )}
+                      {kind === "equipment" ? (
+                        <Button variant="ghost" aria-label={`Move ${i.name} to Weapons`} onClick={() => patchItem(i.id, { kind: "weapon" })}>
+                          Weapon
+                        </Button>
+                      ) : null}
                       <Button size="icon" variant="ghost" aria-label={`Discard ${i.name}`} onClick={() => void save({ inventory: c.inventory.filter((x) => x.id !== i.id) })}>
                         <Trash2 />
                       </Button>
@@ -897,6 +902,106 @@ function StandingRow({
         />
       ) : null}
     </li>
+  );
+}
+
+/** Weapons carried (with their damage and how well they are mastered) and the weapons the character has trained with. */
+function WeaponsTab({ c, save, canEdit, userId, rules }: TabProps & { userId: string }) {
+  const rewards = useRewards(c);
+  const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
+  const g = toGrowth(c.growth);
+  const unit = gainUnit(themeOf(rules));
+  const weapons = c.inventory.filter((i) => i.kind === "weapon");
+  const masteryOf = (name: string) => g.masteries.find((m) => m.name.toLowerCase() === name.trim().toLowerCase())?.percent ?? 0;
+
+  const strike = async (w: Item) => {
+    // Using a weapon builds its mastery, as using an ability does.
+    await save({ growth: touchMastery(g, w.name, 0.5, 0, newId) });
+    const dice = parseDice(w.damage ?? "");
+    if (!dice) {
+      toast.success(`${w.name} used`, { description: "No damage dice set for this weapon." });
+      return;
+    }
+    const r = await roll(dice, w.name);
+    toast.success(`${w.name}: ${r.total} damage`, { description: `${r.expression} ${r.detail}` });
+  };
+
+  const equip = (w: Item) =>
+    w.equipped
+      ? void save({ inventory: c.inventory.map((x) => (x.id === w.id ? { ...x, equipped: false } : x)) })
+      : void save({
+          inventory: c.inventory.map((x) => (x.id === w.id ? { ...x, equipped: true } : x)),
+          growth: logGain(touchMastery(g, w.name, 1, rewards.actions.equip, newId), `Equipped ${w.name}`, rewards.actions.equip, unit, new Date().toISOString()),
+        });
+
+  return (
+    <div className="space-y-4">
+      <Panel title="Weapons" hanzi="刃">
+        {weapons.length === 0 ? <EmptyNote>No weapons yet.</EmptyNote> : null}
+        <ul className="space-y-2" data-testid="weapons">
+          {weapons.map((w) => (
+            <li key={w.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background/50 p-3">
+              <div className="min-w-0">
+                <p className="truncate">
+                  {w.name}
+                  {w.damage ? <span className="ml-2 text-sm tabular-nums text-gold">{w.damage}</span> : null}
+                  {w.equipped ? <span className="ml-2 rounded-sm bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">Equipped</span> : null}
+                </p>
+                <p className="truncate text-xs text-muted-foreground tabular-nums">
+                  Mastery {masteryOf(w.name)}%{w.weight ? ` · ${w.weight} lb` : ""}
+                  {w.description ? ` · ${w.description}` : ""}
+                </p>
+              </div>
+              {canEdit ? (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                  <Button variant="secondary" aria-label={`Strike with ${w.name}`} onClick={() => void strike(w)}>
+                    Strike
+                  </Button>
+                  <Button variant="outline" aria-label={`${w.equipped ? "Unequip" : "Equip"} ${w.name}`} onClick={() => equip(w)}>
+                    {w.equipped ? "Unequip" : "Equip"}
+                  </Button>
+                  <Button size="icon" variant="ghost" aria-label={`Discard ${w.name}`} onClick={() => void save({ inventory: c.inventory.filter((x) => x.id !== w.id) })}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        {canEdit ? (
+          <div className="mt-4 border-t border-border pt-4">
+            <AddForm
+              label="Add weapon"
+              onAdd={(f) => {
+                const name = text(f, "name");
+                if (!name) return;
+                const damage = text(f, "damage").slice(0, 20);
+                if (damage && !parseDice(damage)) {
+                  toast.error("Write the damage as dice, e.g. 1d8+2.");
+                  return;
+                }
+                void save({
+                  inventory: [...c.inventory, { id: newId(), name, kind: "weapon", qty: 1, equipped: false, description: text(f, "description"), weight: Math.min(2000, Math.max(0, num(f, "weight"))), damage }],
+                });
+              }}
+            >
+              <input name="name" required maxLength={60} aria-label="Weapon name" placeholder="Weapon name" className="field" />
+              <input name="damage" maxLength={20} aria-label="Weapon damage dice" placeholder="Damage, e.g. 1d8+2" className="field" />
+              <input name="weight" type="number" min={0} max={2000} step="0.1" aria-label="Weapon weight in pounds" placeholder="Weight (lb)" className="field" />
+              <input name="description" maxLength={200} aria-label="Weapon description" placeholder="Description" className="field" />
+            </AddForm>
+          </div>
+        ) : null}
+        <p className="mt-3 text-xs text-muted-foreground">
+          Equipping a weapon for the first time or striking with it builds its mastery, and its weight counts toward what the character carries. Practise with a weapon in the Training tab to master it
+          faster.
+        </p>
+      </Panel>
+      <Panel title="Weapon training" hanzi="習">
+        <TrainedList kind="weapons" label="Weapons trained with" g={g} write={(growth) => save({ growth })} canEdit={canEdit} />
+        <p className="mt-3 text-xs text-muted-foreground">The kinds of weapon this character has trained long enough to use properly. Nothing is known at the start.</p>
+      </Panel>
+    </div>
   );
 }
 
@@ -1028,6 +1133,7 @@ export function CharacterSheet({
           <TabsTrigger value="biography">Biography</TabsTrigger>
           <TabsTrigger value="health">Health</TabsTrigger>
           <TabsTrigger value="techniques">{rules.words.tab}</TabsTrigger>
+          <TabsTrigger value="weapons">Weapons</TabsTrigger>
           <TabsTrigger value="training">Training</TabsTrigger>
           <TabsTrigger value="fighting">Fighting</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
@@ -1046,11 +1152,14 @@ export function CharacterSheet({
         <TabsContent value="techniques">
           <TechniquesTab {...props} userId={userId} />
         </TabsContent>
+        <TabsContent value="weapons">
+          <WeaponsTab {...props} userId={userId} />
+        </TabsContent>
         <TabsContent value="training">
           <TrainingTab {...props} />
         </TabsContent>
         <TabsContent value="fighting">
-          <FightingTab c={c} canEditCore={canEditCore && canEdit} rules={rules} save={save} />
+          <FightingTab c={c} canEdit={canEdit} canEditCore={canEditCore && canEdit} rules={rules} save={save} />
         </TabsContent>
         <TabsContent value="inventory">
           <InventoryTab {...props} />

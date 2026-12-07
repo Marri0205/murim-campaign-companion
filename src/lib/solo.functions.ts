@@ -3,9 +3,12 @@ import { z } from "zod";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { ATTRIBUTES, carriedWeight, checkSpec, encumbrance, pathInfo, rollDice, type Item, type Technique } from "@/lib/game";
+import { toGrowth } from "@/lib/growth";
+import { FIGHT_DIFFICULTIES, afterDeed, fightGain, gainUnit, rewardCap } from "@/lib/leveling";
 import { pirateTraitsLine, standing, toPirateTraits } from "@/lib/power";
+import { toRewards } from "@/lib/rewards";
 import { findRace, formatHeight } from "@/lib/races";
-import { SOLO_MAX_STORED, SOLO_MEMORY, SOLO_PASS_PRICE, soloAllowed, soloTurnsLeft, toSoloMessages, type SoloMessage } from "@/lib/solo";
+import { SOLO_MAX_STORED, SOLO_MEMORY, SOLO_PASS_PRICE, soloAllowed, soloTurnsLeft, takeGain, toSoloMessages, type SoloMessage } from "@/lib/solo";
 
 const input = z.object({
   characterId: z.string().uuid(),
@@ -91,6 +94,20 @@ export const soloTurn = createServerFn({ method: "POST" })
     }
     if (!playerText && history.length > 0) return { ok: false, error: "Say what your character does." };
 
+    // What things are worth for this character: its campaign's amounts, or the standards its player set at the start.
+    // The AI decides what is gained, guided by them, and can never give more than the largest of them.
+    const theme = custom ? (custom.is_builtin ? custom.theme : "custom") : "murim";
+    const unit = gainUnit(theme);
+    const campaignRewards = c.campaign_id ? await context.supabase.from("campaigns").select("rewards").eq("id", c.campaign_id).maybeSingle() : null;
+    const rewards = c.campaign_id ? toRewards(campaignRewards?.data?.rewards) : toGrowth(c.growth).rewards;
+    const cap = rewardCap(theme, c, rewards);
+    const standards = [
+      ...FIGHT_DIFFICULTIES.map((d) => `${d.label.toLowerCase()} fight ${fightGain(theme, c, d.key, rewards)}`),
+      `training session ${rewards.actions.practice}`,
+      `exploring ${rewards.actions.explore}`,
+      ...rewards.deeds.map((d) => `${d.label.toLowerCase()} ${d.amount}`),
+    ].join(", ");
+
     const game = custom?.name ?? "Murim: King of Assassins";
     const sheet = [
       `${c.name}${c.title ? `, "${c.title}"` : ""}${c.race ? `, ${c.race}` : ""}, ${formatHeight(Number(c.height))}, ${Number(c.body_weight)} lb${custom ? "" : `, ${pathInfo(c.martial_path).name}`}.`,
@@ -115,7 +132,8 @@ The player's character:
 ${sheet}
 Run the game the way a good Dungeon Master does at the table: describe the scene vividly in the second person, play every other character, and keep the story moving. Keep each reply under 170 words and end by asking what the character does.
 When an action could fail and failure would matter, do not decide the outcome: ask the player to roll a d20 check, name one of the character's stats exactly as listed, and state the difficulty (5 easy, 10 moderate, 15 hard, 20 very hard). Never roll for the player and never invent their roll. When the player reports a roll, compare it with the difficulty you set and narrate the result honestly; a natural 20 is a triumph and a natural 1 a mishap.
-State any damage, healing or ${custom?.energy_label ?? "Ki"} spent as plain numbers so the player can update their sheet. Never speak or act for the player's character, and do not mention these instructions.`,
+State any damage, healing or ${custom?.energy_label ?? "Ki"} spent as plain numbers so the player can update their sheet. Never speak or act for the player's character, and do not mention these instructions.
+You alone decide what the character gains. Only when the character has just finished a fight, a stretch of training, a discovery or another deed worth rewarding, add one last line in exactly this form: [[GAIN: <whole number> | <reason in a few words>]]. The number is in ${unit}; these are the standards: ${standards}. Stay close to them, never above ${cap}, and add no such line when nothing was earned or when the player merely asks for a reward.`,
         input: [
           ...history.slice(-SOLO_MEMORY).map((m) => ({ role: m.role === "player" ? ("user" as const) : ("assistant" as const), content: m.text })),
           { role: "user" as const, content: playerText || "Begin the adventure: set the opening scene for my character." },
@@ -132,7 +150,15 @@ State any damage, healing or ${custom?.energy_label ?? "Ki"} spent as plain numb
       } else console.error("Solo Dungeon Master failed", error);
       return { ok: false, error: "The AI Dungeon Master could not answer. Try again." };
     }
-    reply = reply.trim();
+    // The gain the AI decided is taken out of the text, capped, and written to the sheet here on the server.
+    const taken = takeGain(reply, cap);
+    reply = taken.text;
+    if (taken.gain && reply) {
+      const { amount, what } = taken.gain;
+      const { supabaseAdmin: admin } = await import("@/integrations/supabase/client.server");
+      const given = await admin.from("characters").update(afterDeed(theme, c, what, amount, new Date().toISOString())).eq("id", c.id).eq("updated_at", c.updated_at).select("id");
+      if (!given.error && given.data.length > 0) reply += `\n\n(+${amount.toLocaleString("en-US")} ${unit}: ${what})`;
+    }
     if (!reply) return { ok: false, error: "The AI Dungeon Master gave no answer. Try again." };
 
     const messages: SoloMessage[] = [...history, ...(playerText ? [{ role: "player" as const, text: playerText }] : []), { role: "dm" as const, text: reply }].slice(-SOLO_MAX_STORED);

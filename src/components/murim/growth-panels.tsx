@@ -29,7 +29,6 @@ import {
   INSIGHT_NEEDED,
   MAX_REPS,
   TRAINING_KINDS,
-  addExp,
   comprehendedTechnique,
   comprehension,
   logGain,
@@ -39,7 +38,9 @@ import {
   type TrainingKind,
 } from "@/lib/growth";
 import { gainUnit, levelPlan } from "@/lib/leveling";
-import { levelUp } from "@/lib/leveling.functions";
+import { awardProgress, judgeTraining, levelUp } from "@/lib/leveling.functions";
+import { MAX_AWARD } from "@/lib/rewards";
+import { supabase } from "@/integrations/supabase/client";
 import { POWER_MAX, roleScore, spellNumbers } from "@/lib/power";
 
 type Save = (patch: CharacterPatch) => Promise<void>;
@@ -219,8 +220,6 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
   const g = toGrowth(c.growth);
   const write = (growth: Growth, extra: CharacterPatch = {}) => save({ ...extra, growth });
   const cultivation = rules.power.kind === "realm";
-  // Dragon Ball and Transformers level by their own power, so EXP has no use there and is not shown.
-  const levelsByPower = rules.power.kind === "power-level" || rules.power.kind === "upgrades";
   const insight = insightBonus(c, rules);
   const unit = gainUnit(themeOf(rules));
   const rewards = useRewards(c);
@@ -231,44 +230,17 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
     const name = String(f.get("name") ?? "").trim();
     const reps = Math.min(MAX_REPS, Math.max(1, Math.floor(Number(f.get("reps")) || 1)));
     if (!name) return;
-    const trained = practise(g, { name, intent: String(f.get("intent") ?? ""), reps }, newId);
+    const trained = practise(g, { name, intent: String(f.get("intent") ?? ""), reps }, newId, rewards.actions.practice);
     const next = logGain(trained, `Practised ${name}`, trained.exp - g.exp, unit, new Date().toISOString());
     void write(next);
     const m = next.masteries.find((x) => x.name.toLowerCase() === name.toLowerCase());
-    toast.success(`${name}: ${m?.percent ?? 0}% mastery`, { description: `+${next.exp - g.exp} EXP` });
-    e.currentTarget.reset();
-  };
-
-  const addTo = (kind: TrainingKind) => (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const value = String(new FormData(e.currentTarget).get("value") ?? "").trim().slice(0, 60);
-    if (!value || g.training[kind].some((x) => x.toLowerCase() === value.toLowerCase())) return;
-    void write({ ...g, training: { ...g.training, [kind]: [...g.training[kind], value] } });
+    toast.success(`${name}: ${m?.percent ?? 0}% mastery`, { description: `+${next.exp - g.exp} ${unit}` });
     e.currentTarget.reset();
   };
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <LevelPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
-      <Panel title={levelsByPower ? "Training and exploring" : "Experience"} hanzi="驗">
-        <p className="font-display text-4xl tabular-nums text-gold" data-testid="exp">
-          {levelsByPower ? "+" : ""}{g.exp.toLocaleString()} <span className="text-base text-muted-foreground">{levelsByPower ? rules.power.title : "EXP"}</span>
-        </p>
-        {canEdit ? (
-          <div className="mt-3">
-            <Button variant="secondary" onClick={() => void write(logGain(addExp(g, rewards.actions.explore), "Explored", rewards.actions.explore, unit, new Date().toISOString()))}>
-              Explored (+{rewards.actions.explore})
-            </Button>
-          </div>
-        ) : null}
-        <p className="mt-3 text-xs text-muted-foreground">
-          {levelsByPower
-            ? `This is added to the ${rules.power.title.toLowerCase()} and is never taken away by levelling up. It comes slowly from`
-            : "EXP comes slowly from everything:"}{" "}
-          training, fighting (in the Fighting tab), exploring, other deeds, using an ability (+{rewards.actions.technique}) or equipping gear (+{rewards.actions.equip}).
-        </p>
-      </Panel>
-
       <Panel title="Ideals" hanzi="志">
         <textarea
           key={g.ideals}
@@ -284,7 +256,12 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
         />
       </Panel>
 
-      <Panel title="Practice and mastery" hanzi="練" className="lg:col-span-2">
+      <Panel title="Training" hanzi="練" className="lg:col-span-2">
+        <p className="mb-3 text-sm text-muted-foreground" data-testid="training-rate">
+          Training anything gives a little {unit} over time: {rewards.actions.practice.toLocaleString("en-US")} for a session, more for more repetitions.{" "}
+          {c.campaign_id ? "The Dungeon Master decides the amount." : "In solo play the AI Dungeon Master decides what training is worth."}
+        </p>
+        {c.campaign_id && canEditCore ? <TrainingJudge c={c} unit={unit} /> : null}
         {canEdit ? (
           <form onSubmit={train} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem_auto]">
             <input name="name" required maxLength={60} aria-label="What you practise" placeholder="What you practise, e.g. Chopping trees" className="field" />
@@ -349,44 +326,141 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
         </ul>
       </Panel>
 
-      <Panel title="Training gained" hanzi="習" className="lg:col-span-2">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {TRAINING_KINDS.map((k) => (
-            <div key={k.key}>
-              <h3 className="text-xs uppercase tracking-wider text-muted-foreground">{k.label}</h3>
-              <ul className="mt-1 flex flex-wrap gap-1.5">
-                {g.training[k.key].length === 0 ? <li className="text-sm text-muted-foreground">None yet</li> : null}
-                {g.training[k.key].map((x) => (
-                  <li key={x} className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-background/50 py-0.5 pl-2.5 pr-1 text-sm">
-                    {x}
-                    {canEdit ? (
-                      <button
-                        type="button"
-                        aria-label={`Remove ${x}`}
-                        className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
-                        onClick={() => void write({ ...g, training: { ...g.training, [k.key]: g.training[k.key].filter((y) => y !== x) } })}
-                      >
-                        <X className="size-3" />
-                      </button>
-                    ) : (
-                      <span className="w-1.5" />
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {canEdit ? (
-                <form onSubmit={addTo(k.key)} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <input name="value" maxLength={60} aria-label={`Add ${k.label.toLowerCase()}`} placeholder={`Add ${k.label.toLowerCase()}`} className="field" />
-                  <Button type="submit" variant="secondary">
-                    Add
-                  </Button>
-                </form>
-              ) : null}
-            </div>
+      <Panel title="Learned through training" hanzi="習" className="lg:col-span-2">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {TRAINING_KINDS.filter((k) => k.key !== "weapons").map((k) => (
+            <TrainedList key={k.key} kind={k.key} label={k.label} g={g} write={write} canEdit={canEdit} />
           ))}
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">Nothing here is given at the start. Add each one as the character earns it by training, fighting or exploring.</p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          The armor, tools and languages this character has trained long enough to use properly. Nothing is known at the start: add each one once training, fighting or exploring has taught it. Weapons the
+          character has trained with are in the Weapons tab.
+        </p>
       </Panel>
+    </div>
+  );
+}
+
+/** One list of things a character has learned to use (armor, weapons, tools or languages), with its add box. */
+export function TrainedList({ kind, label, g, write, canEdit }: { kind: TrainingKind; label: string; g: Growth; write: (growth: Growth) => Promise<void> | void; canEdit: boolean }) {
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const value = String(new FormData(e.currentTarget).get("value") ?? "").trim().slice(0, 60);
+    if (!value || g.training[kind].some((x) => x.toLowerCase() === value.toLowerCase())) return;
+    void write({ ...g, training: { ...g.training, [kind]: [...g.training[kind], value] } });
+    e.currentTarget.reset();
+  };
+  return (
+    <div>
+      <h3 className="text-xs uppercase tracking-wider text-muted-foreground">{label}</h3>
+      <ul className="mt-1 flex flex-wrap gap-1.5">
+        {g.training[kind].length === 0 ? <li className="text-sm text-muted-foreground">None yet</li> : null}
+        {g.training[kind].map((x) => (
+          <li key={x} className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-background/50 py-0.5 pl-2.5 pr-1 text-sm">
+            {x}
+            {canEdit ? (
+              <button
+                type="button"
+                aria-label={`Remove ${x}`}
+                className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                onClick={() => void write({ ...g, training: { ...g.training, [kind]: g.training[kind].filter((y) => y !== x) } })}
+              >
+                <X className="size-3" />
+              </button>
+            ) : (
+              <span className="w-1.5" />
+            )}
+          </li>
+        ))}
+      </ul>
+      {canEdit ? (
+        <form onSubmit={add} className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <input name="value" maxLength={60} aria-label={`Add ${label.toLowerCase()}`} placeholder={`Add ${label.toLowerCase()}`} className="field" />
+          <Button type="submit" variant="secondary">
+            Add
+          </Button>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** Dungeon Master only: set what a training session gives in the campaign, give an amount of their own, or let the AI decide. */
+function TrainingJudge({ c, unit }: { c: Character; unit: string }) {
+  const queryClient = useQueryClient();
+  const rewards = useRewards(c);
+  const award = useServerFn(awardProgress);
+  const judge = useServerFn(judgeTraining);
+  const [busy, setBusy] = useState(false);
+  const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["character", c.id] }), queryClient.invalidateQueries({ queryKey: ["campaign-characters"] })]);
+
+  const setRate = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!c.campaign_id) return;
+    const n = Math.floor(Number(new FormData(e.currentTarget).get("rate")));
+    if (!Number.isFinite(n) || n < 0) return;
+    const next = { ...rewards, actions: { ...rewards.actions, practice: Math.min(n, MAX_AWARD) } };
+    const { error } = await supabase.from("campaigns").update({ rewards: next }).eq("id", c.campaign_id);
+    if (error) toast.error("The amount could not be saved.");
+    else toast.success("Training amount saved for the campaign.");
+    await queryClient.invalidateQueries({ queryKey: ["campaign", c.campaign_id] });
+  };
+
+  const decide = async (form: HTMLFormElement | null, byAi: boolean) => {
+    if (!form) return;
+    const f = new FormData(form);
+    const what = String(f.get("what") ?? "").trim().slice(0, 70);
+    const amount = Math.min(MAX_AWARD, Math.floor(Number(f.get("amount")) || 0));
+    if (!what) {
+      toast.error("Say what was trained.");
+      return;
+    }
+    if (!byAi && amount < 1) {
+      toast.error("Type an amount, or let the AI decide.");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (byAi) {
+        const res = await judge({ data: { characterId: c.id, what } });
+        if (!res.ok) toast.error(res.error);
+        else toast.success(res.amount > 0 ? `The AI gave +${res.amount.toLocaleString("en-US")} ${unit}` : "The AI gave nothing for that", { description: res.reason });
+      } else {
+        const res = await award({ data: { characterId: c.id, what: `Training: ${what}`, amount } });
+        if (!res.ok) toast.error(res.error);
+        else toast.success(`Training: +${amount.toLocaleString("en-US")} ${unit}`);
+      }
+      form.reset();
+      await refresh();
+    } catch {
+      toast.error("That could not be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mb-4 space-y-3 rounded-md border border-gold/40 bg-background/50 p-3" data-testid="training-judge">
+      <p className="text-xs uppercase tracking-wider text-muted-foreground">Dungeon Master: what training is worth</p>
+      <form onSubmit={(e) => void setRate(e)} className="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2">
+        <label className="min-w-0 text-sm" htmlFor={`rate-${c.id}`}>
+          Each training session gives ({unit}), for everyone in the campaign
+        </label>
+        <input id={`rate-${c.id}`} key={rewards.actions.practice} name="rate" type="number" min={0} max={MAX_AWARD} defaultValue={rewards.actions.practice} className="field tabular-nums" />
+        <Button type="submit" variant="secondary">
+          Set
+        </Button>
+      </form>
+      <form onSubmit={(e) => e.preventDefault()} className="grid gap-2 border-t border-border pt-3 sm:grid-cols-[minmax(0,1fr)_6rem_auto_auto]">
+        <input name="what" maxLength={70} aria-label="What was trained" placeholder="What was trained, e.g. A week of sword drills" className="field" />
+        <input name="amount" type="number" min={1} max={MAX_AWARD} aria-label={`Own amount of ${unit} for this training`} placeholder="Amount" className="field tabular-nums" />
+        <Button type="button" disabled={busy} onClick={(e) => void decide(e.currentTarget.form, false)}>
+          Give
+        </Button>
+        <Button type="button" variant="secondary" disabled={busy} onClick={(e) => void decide(e.currentTarget.form, true)}>
+          Let the AI decide
+        </Button>
+      </form>
     </div>
   );
 }

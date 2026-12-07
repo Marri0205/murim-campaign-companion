@@ -249,6 +249,12 @@ export function afterFight(
   return { power: Math.min(POWER_MAX, before + gain), growth: noted };
 }
 
+/** The most the AI may give at once: never more than the largest amount in the standards it was given. */
+export function rewardCap(theme: string | null | undefined, c: Pick<Sheet, "power" | "growth">, rewards: Rewards) {
+  const fights = FIGHT_DIFFICULTIES.map((d) => fightGain(theme, c, d.key, rewards));
+  return Math.max(1, ...fights, ...rewards.deeds.map((d) => d.amount), ...Object.values(rewards.actions));
+}
+
 /**
  * A reward for anything that is not a fight or practice (a quest, a discovery, good play): it adds to the same
  * measure a fight does, so it counts toward the next level in every game.

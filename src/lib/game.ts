@@ -35,8 +35,8 @@ export type AttributeKey = (typeof ATTRIBUTES)[number]["key"];
 
 export type Technique = { id: string; name: string; description: string; kiCost: number; damage: string; /** The Devil Fruit that granted this move, if any. */ fruit?: string };
 export type Shadow = { id: string; name: string; rank: string; power: number; kiCost: number; summoned: boolean };
-export type ItemKind = "item" | "equipment" | "treasure";
-export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string; /** Pounds per unit. */ weight?: number };
+export type ItemKind = "item" | "equipment" | "treasure" | "weapon";
+export type Item = { id: string; name: string; kind: ItemKind; qty: number; equipped: boolean; description: string; /** Pounds per unit. */ weight?: number; /** Damage dice of a weapon, e.g. "1d8+2". */ damage?: string };
 export type Bond = { id: string; name: string; role: string; affinity: number };
 export type FactionRep = { id: string; name: string; reputation: number };
 

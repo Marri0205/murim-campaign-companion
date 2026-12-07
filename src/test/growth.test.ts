@@ -176,7 +176,7 @@ describe("levelling up", () => {
     const base = { realm: 1, stage: 1, power: 1000, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };
     const rewards = toRewards({ fights: { hard: 40, easy: "x" }, actions: { explore: 7 }, deeds: [{ label: "Saved a village", amount: 50 }, { label: "", amount: 1 }] });
     expect(rewards.fights).toMatchObject({ hard: 40, easy: null });
-    expect(rewards.actions).toEqual({ explore: 7, technique: 1, equip: 1 });
+    expect(rewards.actions).toEqual({ practice: 1, explore: 7, technique: 1, equip: 1 });
     expect(rewards.deeds).toEqual([{ label: "Saved a village", amount: 50 }]);
     expect(toRewards(null).deeds.length).toBe(4);
     // An empty box keeps the usual amount; a typed 0 means the fight gives nothing.
@@ -188,6 +188,34 @@ describe("levelling up", () => {
     expect(afterFight("onepiece", base, "hard", "", { rewards }).growth.exp).toBe(40);
     expect(afterFight("onepiece", base, "hard", "", { amount: 300 }).growth).toMatchObject({ exp: 300, log: [{ amount: 300 }] });
     expect(afterFight("dragonball", base, "easy", "", { amount: 5000 }).power).toBe(6000);
+  });
+
+  it("gives a little for every training session, by the amount set for it, and caps what the AI may give", async () => {
+    const { practise, toGrowth } = await import("@/lib/growth");
+    const { rewardCap } = await import("@/lib/leveling");
+    const { toRewards } = await import("@/lib/rewards");
+    const id = () => "m1";
+    const usual = practise(toGrowth({}), { name: "Sword drills", intent: "", reps: 100 }, id).exp;
+    expect(usual).toBeGreaterThan(0);
+    expect(practise(toGrowth({}), { name: "Sword drills", intent: "", reps: 100 }, id, 4).exp).toBe(usual * 4);
+    // Set to nothing, training still builds mastery but gives no experience.
+    const none = practise(toGrowth({}), { name: "Sword drills", intent: "", reps: 100 }, id, 0);
+    expect(none.exp).toBe(0);
+    expect(none.masteries[0]?.percent).toBeGreaterThan(0);
+    const base = { power: 0, growth: {} };
+    expect(rewardCap("murim", base, toRewards(null))).toBe(25);
+    expect(rewardCap("murim", base, toRewards({ fights: { legendary: 500 } }))).toBe(500);
+    // Standards set at the start are remembered as locked.
+    expect(toGrowth({ rewardsLocked: true }).rewardsLocked).toBe(true);
+    expect(toGrowth({}).rewardsLocked).toBe(false);
+  });
+
+  it("reads the gain the AI Dungeon Master decided, hides it from the text and caps it at the standards", async () => {
+    const { takeGain } = await import("@/lib/solo");
+    expect(takeGain("You win.\n[[GAIN: 5 | Won the duel]]", 25)).toEqual({ text: "You win.", gain: { amount: 5, what: "Won the duel" } });
+    expect(takeGain("You win. [[GAIN: 900000 | Everything]]", 25).gain).toEqual({ amount: 25, what: "Everything" });
+    expect(takeGain("Nothing happens.", 25)).toEqual({ text: "Nothing happens.", gain: null });
+    expect(takeGain("Odd [[GAIN: lots]] line", 25)).toEqual({ text: "Odd  line", gain: null });
   });
 
   it("counts other deeds toward the next level in every game", async () => {

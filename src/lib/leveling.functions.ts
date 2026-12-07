@@ -7,7 +7,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { ATTRIBUTES, abilityMod } from "@/lib/game";
 import { logGain, toGrowth } from "@/lib/growth";
-import { afterDeed, afterFight, levelPlan } from "@/lib/leveling";
+import { afterDeed, afterFight, gainUnit, levelPlan, rewardCap } from "@/lib/leveling";
 import { DIFFICULTY_KEYS, MAX_AWARD, toRewards } from "@/lib/rewards";
 import { roleScore } from "@/lib/power";
 
@@ -80,7 +80,13 @@ export const recordFight = createServerFn({ method: "POST" })
         refused++;
         continue;
       }
-      const patch = afterFight(got.theme, got.c, data.difficulty, new Date().toISOString(), data.amount === undefined ? { rewards: got.rewards } : { amount: data.amount });
+      // An amount of their own is the Dungeon Master's to give: a player alone always gets the standard amount.
+      const own = data.amount !== undefined && got.inCampaign && got.isDm ? data.amount : undefined;
+      if (data.amount !== undefined && own === undefined) {
+        refused++;
+        continue;
+      }
+      const patch = afterFight(got.theme, got.c, data.difficulty, new Date().toISOString(), own === undefined ? { rewards: got.rewards } : { amount: own });
       const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
       if (saved.error || saved.data.length === 0) refused++;
       else recorded++;
@@ -90,7 +96,8 @@ export const recordFight = createServerFn({ method: "POST" })
 
 /**
  * Rewards something that is not a fight (a quest, a discovery, good play) toward the next level, in the game's
- * own measure. Inside a campaign only the Dungeon Master gives it; outside one the character's owner may.
+ * own measure. Inside a campaign only the Dungeon Master gives it, for any amount; outside one the character's
+ * owner may give the deeds of their standards only.
  */
 export const awardProgress = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -101,9 +108,71 @@ export const awardProgress = createServerFn({ method: "POST" })
     const got = await load(context, data.characterId);
     if (!got) return { ok: false, error: "Character not found." };
     if (!(got.inCampaign ? got.isDm : got.isOwner)) return { ok: false, error: "Inside a campaign only the Dungeon Master gives rewards." };
+    // Outside a campaign a player only gives the deeds of the standards set at the start, for their set amount.
+    if (!got.inCampaign && !got.rewards.deeds.some((d) => d.label === data.what && d.amount === data.amount)) {
+      return { ok: false, error: "Outside a campaign only the deeds in your standards can be rewarded, for their set amount." };
+    }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const patch = afterDeed(got.theme, got.c, data.what, data.amount, new Date().toISOString());
     const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
     if (saved.error || saved.data.length === 0) return { ok: false, error: "The reward could not be saved. Try again." };
     return { ok: true, now: data.what };
+  });
+
+type Judged = { ok: true; amount: number; reason: string } | { ok: false; error: string };
+
+/**
+ * Lets the AI decide what a piece of training is worth when the Dungeon Master would rather not: it is given the
+ * campaign's standards and may give nothing, and never more than the largest amount in them. Dungeon Master only,
+ * like the other AI helpers, so a player cannot spend AI credits or reward themselves.
+ */
+export const judgeTraining = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({ characterId: z.string().uuid(), what: z.string().trim().min(1).max(200), reps: z.number().int().min(1).max(10_000_000).default(1) }).parse(d),
+  )
+  .handler(async ({ data, context }): Promise<Judged> => {
+    const got = await load(context, data.characterId);
+    if (!got) return { ok: false, error: "Character not found." };
+    if (!got.inCampaign || !got.isDm) return { ok: false, error: "Only the campaign's Dungeon Master can ask the AI to judge training." };
+    const unit = gainUnit(got.theme);
+    const cap = rewardCap(got.theme, got.c, got.rewards);
+    const { streamResponse, GatewayError } = await import("@lovable.dev/ai-gateway");
+    let amount = 0;
+    let reason = "";
+    try {
+      const stream = await streamResponse({
+        model: "openai/gpt-6.1-sol",
+        instructions: `You help the Dungeon Master of a tabletop RPG decide how much ${unit} a character earns from one piece of training. Training gives small amounts: a normal session is worth ${got.rewards.actions.practice}, and nothing may be worth more than ${cap}. Give 0 when the training is trivial or makes no sense. Answer with the whole-number amount and a reason of at most twelve words.`,
+        input: [{ role: "user", content: `${got.c.name} trained: ${data.what}. Repetitions: ${data.reps}.` }],
+        text: {
+          format: {
+            type: "json_schema",
+            name: "training",
+            strict: true,
+            schema: { type: "object", properties: { amount: { type: "integer" }, reason: { type: "string" } }, required: ["amount", "reason"], additionalProperties: false },
+          },
+        },
+      });
+      let text = "";
+      for await (const event of stream) {
+        if (event.type === "response.output_text.delta") text += event.delta;
+      }
+      const parsed = z.object({ amount: z.number(), reason: z.string() }).parse(JSON.parse(text));
+      amount = Math.min(cap, Math.max(0, Math.floor(parsed.amount)));
+      reason = parsed.reason.trim().slice(0, 120);
+    } catch (error) {
+      if (error instanceof GatewayError) {
+        console.error("Training judge failed", error.code, error.httpStatus);
+        if (error.httpStatus === 402) return { ok: false, error: "The AI helper is out of credits." };
+        if (error.httpStatus === 429) return { ok: false, error: "The AI helper is busy. Wait a moment and try again." };
+      } else console.error("Training judge gave an unreadable answer", error);
+      return { ok: false, error: "The AI helper could not judge that. Set an amount yourself." };
+    }
+    if (amount === 0) return { ok: true, amount, reason };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const patch = afterDeed(got.theme, got.c, `Training: ${data.what}`.slice(0, 80), amount, new Date().toISOString());
+    const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
+    if (saved.error || saved.data.length === 0) return { ok: false, error: "The reward could not be saved. Try again." };
+    return { ok: true, amount, reason };
   });

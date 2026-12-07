@@ -10,13 +10,13 @@ import { useRewards } from "@/hooks/use-rewards";
 import { themeOf, type SheetRules } from "@/hooks/use-systems";
 import { supabase } from "@/integrations/supabase/client";
 import type { Character, CharacterPatch } from "@/lib/data";
-import { toGrowth, type Gain } from "@/lib/growth";
+import { addExp, logGain, toGrowth, type Gain } from "@/lib/growth";
 import { FIGHT_DIFFICULTIES, fightGain, gainUnit, levelPlan } from "@/lib/leveling";
 import { awardProgress, recordFight } from "@/lib/leveling.functions";
 import { roleScore } from "@/lib/power";
 import { MAX_AWARD, type FightDifficulty, type Rewards } from "@/lib/rewards";
 
-type Props = { c: Character; canEditCore: boolean; rules: SheetRules; save: (patch: CharacterPatch) => Promise<void> };
+type Props = { c: Character; canEdit: boolean; canEditCore: boolean; rules: SheetRules; save: (patch: CharacterPatch) => Promise<void> };
 const fmt = (n: number) => n.toLocaleString("en-US");
 const gainLine = (g: Gain) => (g.amount > 0 ? `+${fmt(g.amount)} ${g.unit}` : "");
 
@@ -58,7 +58,7 @@ export function PowerStrip({ c, rules }: Pick<Props, "c" | "rules">) {
 }
 
 /** Fights (the harder, the more they give), rewards for anything else, and the list of what was gained. */
-export function FightingTab({ c, canEditCore, rules, save }: Props) {
+export function FightingTab({ c, canEdit, canEditCore, rules, save }: Props) {
   const queryClient = useQueryClient();
   const fought = useServerFn(recordFight);
   const award = useServerFn(awardProgress);
@@ -68,6 +68,10 @@ export function FightingTab({ c, canEditCore, rules, save }: Props) {
   const g = toGrowth(c.growth);
   const rewards = useRewards(c);
   const who = c.campaign_id ? "The Dungeon Master" : "You";
+  /** Amounts of their own are the Dungeon Master's to give; a player alone uses the standards. */
+  const isDm = c.campaign_id !== null && canEditCore;
+  /** The Dungeon Master always; a player alone only once, at the start. */
+  const canSetAmounts = c.campaign_id ? canEditCore : canEditCore && !g.rewardsLocked;
 
   const run = async (work: () => Promise<string | null>) => {
     setBusy(true);
@@ -120,7 +124,8 @@ export function FightingTab({ c, canEditCore, rules, save }: Props) {
       }
       await queryClient.invalidateQueries({ queryKey: ["campaign", c.campaign_id] });
     } else {
-      await save({ growth: { ...g, rewards: next } });
+      // Outside a campaign the standards are set once: from here on the database refuses any change to them.
+      await save({ growth: { ...g, rewards: next, rewardsLocked: true } });
     }
     toast.success("Amounts saved.");
   };
@@ -163,7 +168,7 @@ export function FightingTab({ c, canEditCore, rules, save }: Props) {
             );
           })}
         </ul>
-        {canEditCore ? (
+        {isDm ? (
           <form onSubmit={ownFight} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border pt-3">
             <input name="amount" type="number" min={1} max={MAX_AWARD} required aria-label={`Own amount of ${unit} for this fight`} placeholder={`Above and beyond: own amount of ${unit}`} className="field tabular-nums" />
             <Button type="submit" disabled={busy}>
@@ -172,8 +177,11 @@ export function FightingTab({ c, canEditCore, rules, save }: Props) {
           </form>
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          The harder the fight, the more it gives; none of these amounts is fixed. {who} record{c.campaign_id ? "s" : ""} each fight and say{c.campaign_id ? "s" : ""} how hard it was
-          {c.campaign_id ? "; ending combat in the campaign records it for everyone who fought" : ""}. A fight only adds toward the next step: the level never rises by itself.
+          The harder the fight, the more it gives. {who} record{c.campaign_id ? "s" : ""} each fight and say{c.campaign_id ? "s" : ""} how hard it was
+          {c.campaign_id
+            ? "; ending combat in the campaign records it for everyone who fought, and the Dungeon Master can give an amount of their own when a fight goes above and beyond"
+            : "; in solo play the AI Dungeon Master decides what is gained"}
+          . A fight only adds toward the next step: the level never rises by itself.
         </p>
       </Panel>
 
@@ -190,28 +198,56 @@ export function FightingTab({ c, canEditCore, rules, save }: Props) {
                 </Button>
               ))}
             </div>
-            <form onSubmit={custom} className="mt-3 grid grid-cols-[minmax(0,1fr)_6rem_auto] gap-2 border-t border-border pt-3">
-              <input name="what" required maxLength={80} aria-label="What it was for" placeholder="What it was for" className="field" />
-              <input name="amount" type="number" min={1} max={MAX_AWARD} defaultValue={5} aria-label={`${unit} to give`} className="field tabular-nums" />
-              <Button type="submit" disabled={busy}>
-                Give
-              </Button>
-            </form>
+            {isDm ? (
+              <form onSubmit={custom} className="mt-3 grid grid-cols-[minmax(0,1fr)_6rem_auto] gap-2 border-t border-border pt-3">
+                <input name="what" required maxLength={80} aria-label="What it was for" placeholder="What it was for" className="field" />
+                <input name="amount" type="number" min={1} max={MAX_AWARD} defaultValue={5} aria-label={`${unit} to give`} className="field tabular-nums" />
+                <Button type="submit" disabled={busy}>
+                  Give
+                </Button>
+              </form>
+            ) : null}
           </>
         ) : (
           <p className="mt-3 text-xs text-muted-foreground">Inside a campaign the Dungeon Master gives these rewards.</p>
         )}
+        {canEdit ? (
+          <div className="mt-3 border-t border-border pt-3">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void save({ growth: logGain(addExp(g, rewards.actions.explore), "Explored", rewards.actions.explore, unit, new Date().toISOString()) })}
+            >
+              Explored (+{fmt(rewards.actions.explore)})
+            </Button>
+          </div>
+        ) : null}
       </Panel>
 
-      {canEditCore ? (
-        <Panel title="Basic amounts" hanzi="定" className="lg:col-span-2">
+      {canSetAmounts ? (
+        <Panel title={c.campaign_id ? "Basic amounts" : "Standards"} hanzi="定" className="lg:col-span-2">
           <p className="mb-3 text-sm text-muted-foreground">
             {c.campaign_id
-              ? "Set what each kind of fight, action and deed gives in this campaign. It applies to every character in it."
-              : "Set what each kind of fight, action and deed gives this character. Inside a campaign its Dungeon Master's amounts are used instead."}{" "}
+              ? "Set what each kind of fight, action and deed gives in this campaign. It applies to every character in it, and only you, the Dungeon Master, can see and change this."
+              : "Set what each kind of fight, action and deed gives this character. You set these standards once, at the start: after you save them they cannot be changed. In solo play the AI Dungeon Master decides what is gained, guided by them. Inside a campaign its Dungeon Master's amounts are used instead."}{" "}
             Leave a fight empty to keep the usual amount.
           </p>
-          <RewardsEditor key={JSON.stringify(rewards)} value={rewards} unit={unit} theme={theme} onSave={saveRewards} />
+          <RewardsEditor
+            key={JSON.stringify(rewards)}
+            value={rewards}
+            unit={unit}
+            theme={theme}
+            onSave={saveRewards}
+            {...(c.campaign_id ? {} : { submitLabel: "Set the standards for good" })}
+          />
+        </Panel>
+      ) : !c.campaign_id ? (
+        <Panel title="Standards" hanzi="定" className="lg:col-span-2">
+          <p className="text-sm text-muted-foreground" data-testid="standards-locked">
+            {g.rewardsLocked ? "These standards were set at the start and cannot be changed." : "The standards of this character are set by its player."} A training session gives{" "}
+            {fmt(rewards.actions.practice)}, exploring {fmt(rewards.actions.explore)}, using an ability {fmt(rewards.actions.technique)} and equipping gear {fmt(rewards.actions.equip)} {unit}; fights and
+            deeds give the amounts shown above.
+          </p>
         </Panel>
       ) : null}
 
