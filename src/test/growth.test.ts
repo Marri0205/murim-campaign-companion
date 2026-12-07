@@ -179,6 +179,8 @@ describe("levelling up", () => {
     expect(rewards.actions).toEqual({ explore: 7, technique: 1, equip: 1 });
     expect(rewards.deeds).toEqual([{ label: "Saved a village", amount: 50 }]);
     expect(toRewards(null).deeds.length).toBe(4);
+    // An empty box keeps the usual amount; a typed 0 means the fight gives nothing.
+    expect(toRewards({ fights: { easy: null, even: "", hard: 0 } }).fights).toMatchObject({ easy: null, even: null, hard: 0 });
     expect(fightGain("murim", base, "hard", rewards)).toBe(40);
     expect(fightGain("murim", base, "easy", rewards)).toBe(1);
     expect(fightGain("dragonball", base, "hard", rewards)).toBe(40);

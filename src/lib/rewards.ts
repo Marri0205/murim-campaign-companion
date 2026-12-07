@@ -30,6 +30,8 @@ export type Rewards = {
 };
 
 const amount = (v: unknown, min: number) => {
+  // Nothing typed means "not set", never zero.
+  if (v === null || v === undefined || v === "") return null;
   const n = Math.floor(Number(v));
   return Number.isFinite(n) && n >= min ? Math.min(n, MAX_AWARD) : null;
 };
