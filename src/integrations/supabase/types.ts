@@ -831,6 +831,45 @@ export type Database = {
           },
         ]
       }
+      moderation_strikes: {
+        Row: {
+          banned_until: string | null
+          created_at: string
+          id: string
+          kind: string
+          permanent: boolean
+          reason: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          banned_until?: string | null
+          created_at?: string
+          id?: string
+          kind: string
+          permanent?: boolean
+          reason?: string
+          user_id: string
+        }
+        Update: {
+          banned_until?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          permanent?: boolean
+          reason?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moderation_strikes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           body: string
@@ -1318,6 +1357,7 @@ export type Database = {
         Returns: boolean
       }
       has_rule_set_unlock: { Args: { _user_id: string }; Returns: boolean }
+      is_banned: { Args: { _user_id: string }; Returns: boolean }
       is_campaign_dm: {
         Args: { _campaign_id: string; _user_id: string }
         Returns: boolean

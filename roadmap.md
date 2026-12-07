@@ -65,10 +65,10 @@
 - [ ] Uploaded feature classification list — waits on the owner saying whether to build all of it and in what order
 - [x] Name the abilities area after each game's energy; "Spells" only in D&D 5e
 - [x] Character basics from the feature list: portrait, details, Biography and Health tabs
-- [ ] Leveling: fights and exploring only add to the measure; the player or Dungeon Master levels up by hand with the Dungeon Master's amount; power level and Energon are never taken away; power level rises from training and exploring too
-- [ ] Death saves as in standard D&D; the Dungeon Master has the final say on death
-- [ ] Players can add their own injuries, scars, buffs and debuffs in a campaign, shown in the Dungeon Master's activity log (death stays with the Dungeon Master)
-- [ ] Racial traits written per race for every built-in game, true to the originals, shown on the Core tab
+- [x] Leveling: fights and exploring only add to the measure; the player or Dungeon Master levels up by hand with the Dungeon Master's amount; power level and Energon are never taken away; power level rises from training and exploring too
+- [x] Death saves as in standard D&D; the Dungeon Master has the final say on death
+- [x] Players can add their own injuries, scars, buffs and debuffs in a campaign, shown in the Dungeon Master's activity log (death stays with the Dungeon Master)
+- [x] Racial traits written per race for every built-in game, true to the originals, shown on the Core tab
 - [ ] Rest of the feature list, one part at a time, asking the owner before each part
-- [ ] Security finding: portrait files must only be downloadable by people who can see that character
-- [ ] Portrait moderation: inappropriate pictures are flagged and taken down at once; repeat offences ban for a day, then a week, and so on; pornography is a one-week ban, then a year, then for life
+- [x] Security finding: portrait files must only be downloadable by people who can see that character
+- [x] Portrait moderation: inappropriate pictures are flagged and taken down at once; repeat offences ban for a day, then a week, and so on; pornography is a one-week ban, then a year, then for life

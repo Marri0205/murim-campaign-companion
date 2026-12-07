@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Skull, Trash2, Upload } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -6,7 +7,8 @@ import { toast } from "sonner";
 import { EditableText, EmptyNote, Panel } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
 import type { SheetRules } from "@/hooks/use-systems";
-import { removePortrait, portraitUrlQuery, uploadPortrait, type Character, type CharacterPatch } from "@/lib/data";
+import type { Character, CharacterPatch } from "@/lib/data";
+import { portraitUrl, removePortrait, savePortrait } from "@/lib/portrait.functions";
 import { toGrowth } from "@/lib/growth";
 import { useRoller } from "@/components/murim/dice-roller";
 import { EFFECT_KINDS, MAX_LIST, deathSave, deathSaveState, toBio, toCondition, type Bio, type Condition, type EffectKind } from "@/lib/profile";
@@ -20,8 +22,15 @@ const LABEL = "block text-xs uppercase tracking-wider text-muted-foreground";
 
 /** The character's picture, or the game's badge until one is uploaded. */
 export function Portrait({ c, fallback, className }: { c: Character; fallback: string; className?: string }) {
-  const url = useQuery(portraitUrlQuery(c.portrait_path)).data;
-  return url ? (
+  const link = useServerFn(portraitUrl);
+  // The link is made by the site for people who may see this character, and lasts an hour.
+  const url = useQuery({
+    queryKey: ["portrait", c.id, c.portrait_path],
+    enabled: c.portrait_path !== "",
+    staleTime: 50 * 60 * 1000,
+    queryFn: async () => (await link({ data: { characterId: c.id } })).url,
+  }).data;
+  return url && c.portrait_path ? (
     <img src={url} alt={`Portrait of ${c.name}`} width={256} height={256} className={cn("shrink-0 rounded-md border border-gold/40 object-cover", className)} />
   ) : (
     <div aria-hidden="true" className={cn("flex shrink-0 items-center justify-center rounded-md border border-gold/40 bg-primary font-hanzi text-primary-foreground shadow-(--shadow-ember)", className)}>
@@ -30,8 +39,8 @@ export function Portrait({ c, fallback, className }: { c: Character; fallback: s
   );
 }
 
-/** Shrinks a chosen picture to a small square-ish JPEG in the browser, so uploads stay light. */
-async function shrink(file: File): Promise<Blob> {
+/** Shrinks a chosen picture to a small JPEG in the browser and returns it as base64, so uploads stay light. */
+async function shrink(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
@@ -40,29 +49,49 @@ async function shrink(file: File): Promise<Blob> {
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.85));
   if (!blob) throw new Error("That picture could not be read");
-  return blob;
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let raw = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) raw += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(raw);
 }
 
 /** Portrait with upload and remove; only the character's owner keeps the file, so only they can change it. */
-function PortraitEditor({ c, save, rules, userId, canEdit }: Pick<Props, "c" | "save" | "rules" | "canEdit"> & { userId: string }) {
+function PortraitEditor({ c, rules, userId, canEdit }: Pick<Props, "c" | "rules" | "canEdit"> & { userId: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
+  const upload = useServerFn(savePortrait);
+  const remove = useServerFn(removePortrait);
   const mine = canEdit && c.owner_id === userId;
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["character", c.id] }),
+      queryClient.invalidateQueries({ queryKey: ["campaign-characters"] }),
+      queryClient.invalidateQueries({ queryKey: ["notices"] }),
+      queryClient.invalidateQueries({ queryKey: ["my-ban"] }),
+    ]);
   const pick = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);
     try {
-      const path = await uploadPortrait(userId, c.id, await shrink(file));
-      const old = c.portrait_path;
-      await save({ portrait_path: path });
-      if (old) void removePortrait(old);
-      toast.success("Portrait saved");
+      const res = await upload({ data: { characterId: c.id, image: await shrink(file) } });
+      if (res.ok) toast.success("Portrait saved");
+      else toast.error(res.error, { duration: res.flagged ? 15_000 : 6_000 });
+      await refresh();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save that picture");
+      toast.error(error instanceof Error && error.message ? "Could not save that picture. Try again." : "Could not save that picture");
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
+    }
+  };
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await remove({ data: { characterId: c.id } });
+      await refresh();
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -82,13 +111,7 @@ function PortraitEditor({ c, save, rules, userId, canEdit }: Pick<Props, "c" | "
                 size="sm"
                 variant="ghost"
                 disabled={busy}
-                onClick={() => {
-                  const old = c.portrait_path;
-                  void save({ portrait_path: "" }).then(() => {
-                    void removePortrait(old);
-                    queryClient.removeQueries({ queryKey: ["portrait", old] });
-                  });
-                }}
+                onClick={() => void clear()}
               >
                 Remove
               </Button>
@@ -97,6 +120,7 @@ function PortraitEditor({ c, save, rules, userId, canEdit }: Pick<Props, "c" | "
         ) : (
           <p className="text-sm text-muted-foreground">{c.portrait_path ? "Chosen by the player." : "No picture yet."}</p>
         )}
+        {mine ? <p className="text-xs text-muted-foreground">Every picture is checked before it is shown. Inappropriate pictures are refused and lead to a ban.</p> : null}
       </div>
     </div>
   );
@@ -151,7 +175,7 @@ export function PersonalPanel({ c, save, canEdit, rules, userId }: Props & { use
   return (
     <Panel title="Portrait and details" hanzi="貌">
       <div className="space-y-4">
-        <PortraitEditor c={c} save={save} rules={rules} userId={userId} canEdit={canEdit} />
+        <PortraitEditor c={c} rules={rules} userId={userId} canEdit={canEdit} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {small.map(([key, label, placeholder]) => (
             <label key={key} className={LABEL}>

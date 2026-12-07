@@ -466,26 +466,22 @@ export async function deleteCampaign(id: string) {
   fail(error);
 }
 
-/** Portrait pictures are private files: a short-lived link is made for whoever may see the character. */
-export const portraitUrlQuery = (path: string) =>
+export type Strike = Tables<"moderation_strikes">;
+/** The signed-in player's running ban, if any: the strike whose ban ends last. */
+export const myBanQuery = (userId: string) =>
   queryOptions({
-    queryKey: ["portrait", path],
-    enabled: path !== "",
-    staleTime: 50 * 60 * 1000,
-    queryFn: async () => {
-      const { data, error } = await supabase.storage.from("portraits").createSignedUrl(path, 60 * 60);
-      return error ? null : data.signedUrl;
+    queryKey: ["my-ban", userId],
+    staleTime: 60_000,
+    queryFn: async (): Promise<Strike | null> => {
+      const { data, error } = await supabase
+        .from("moderation_strikes")
+        .select("*")
+        .eq("user_id", userId)
+        .or(`permanent.eq.true,banned_until.gt.${new Date().toISOString()}`)
+        .order("permanent", { ascending: false })
+        .order("banned_until", { ascending: false })
+        .limit(1);
+      fail(error);
+      return data?.[0] ?? null;
     },
   });
-
-/** Stores a picture in the signed-in player's own folder and returns its path. */
-export async function uploadPortrait(userId: string, characterId: string, picture: Blob) {
-  const path = `${userId}/${characterId}-${Date.now()}.jpg`;
-  const { error } = await supabase.storage.from("portraits").upload(path, picture, { contentType: "image/jpeg" });
-  fail(error);
-  return path;
-}
-
-export async function removePortrait(path: string) {
-  await supabase.storage.from("portraits").remove([path]);
-}

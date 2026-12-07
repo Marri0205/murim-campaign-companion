@@ -7,7 +7,7 @@ import { Seal } from "@/components/murim/brand";
 import { PaymentTestModeBanner } from "@/components/payment-test-banner";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { contactsQuery, dismissNotice, noticesQuery } from "@/lib/data";
+import { contactsQuery, dismissNotice, myBanQuery, noticesQuery } from "@/lib/data";
 
 // The session lives in the browser, so this gate runs client-side only.
 export const Route = createFileRoute("/_authenticated")({
@@ -52,12 +52,32 @@ function AuthenticatedLayout() {
     return () => window.clearInterval(timer);
   }, []);
 
+  const { user } = Route.useRouteContext();
+  const ban = useQuery({ ...myBanQuery(user.id), refetchInterval: 60_000 });
+
   const signOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
     await navigate({ to: "/auth", replace: true });
   };
+
+  // A ban for a flagged picture. The database refuses a banned player's reads and writes; this screen says why.
+  if (ban.data) {
+    const until = ban.data.permanent ? "for life" : `until ${new Date(ban.data.banned_until ?? "").toLocaleString()}`;
+    return (
+      <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="text-2xl text-gilded">Your account is banned {until}</h1>
+        <p className="text-sm text-muted-foreground">
+          A picture you uploaded was flagged as {ban.data.kind === "pornography" ? "pornography" : "inappropriate"} and taken down.
+          {ban.data.reason ? ` ${ban.data.reason}` : ""} Each further flagged picture brings a longer ban.
+        </p>
+        <Button variant="outline" onClick={() => void signOut()}>
+          <LogOut /> Sign out
+        </Button>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen">

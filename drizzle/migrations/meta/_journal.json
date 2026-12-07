@@ -169,6 +169,13 @@
       "when": 1796606463300,
       "tag": "0023_players_edit_injuries_effects",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796606747054,
+      "tag": "0024_picture_moderation_and_bans",
+      "breakpoints": true
     }
   ]
 }
