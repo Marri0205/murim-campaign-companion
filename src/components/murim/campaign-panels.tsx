@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/data";
 import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { abilityMod, applyDelta, clamp, rollDice } from "@/lib/game";
+import { recordFight } from "@/lib/leveling.functions";
 
 type Result = { error: { message: string } | null };
 
@@ -260,6 +262,8 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
   const campaignId = campaign.id;
   const combatants = useQuery(combatantsQuery(campaignId));
   const write = useCampaignWrite(campaignId);
+  const queryClient = useQueryClient();
+  const fought = useServerFn(recordFight);
   const [amount, setAmount] = useState(5);
   const list = combatants.data ?? [];
   const byId = new Map(characters.map((c) => [c.id, c]));
@@ -289,6 +293,17 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
   };
 
   const endCombat = async () => {
+    // Everyone who fought gets what a fight gives in their game: power level in Dragon Ball, EXP elsewhere.
+    const fighters = list.flatMap((c) => (c.character_id ? [c.character_id] : []));
+    if (fighters.length > 0) {
+      try {
+        const res = await fought({ data: { characterIds: fighters } });
+        if (res.recorded > 0) toast.success(`Fight recorded for ${res.recorded} character${res.recorded === 1 ? "" : "s"}.`);
+        await queryClient.invalidateQueries({ queryKey: ["campaign-characters", campaignId] });
+      } catch {
+        toast.error("The fight could not be recorded for the party.");
+      }
+    }
     await write(supabase.from("combatants").delete().eq("campaign_id", campaignId));
     await setCombat({ combat_active: false, combat_round: 1, combat_turn: null });
   };

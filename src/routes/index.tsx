@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import hero from "@/assets/hero-murim.jpg";
 import { Seal } from "@/components/murim/brand";
 import { GAMES } from "@/lib/games";
+import { LEVELING_GUIDE } from "@/lib/leveling";
 
 const DESCRIPTION =
   "D&D 5e-style tabletop games in one place: Murim, One Piece, Dragon Ball, Transformers and D&D 5e. Character sheets, spells, training, maps, campaigns and solo play.";
@@ -93,6 +94,25 @@ function Index() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 pb-14 sm:px-8">
+        <h2 className="text-center text-sm uppercase tracking-[0.3em] text-gold">How you grow stronger in each game</h2>
+        <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {GAMES.map((g) => {
+            const guide = LEVELING_GUIDE[g.theme];
+            return guide ? (
+              <li key={g.theme} className="panel p-5">
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">{g.label}</p>
+                <h3 className="mt-1 text-lg text-gold">{guide.title}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{guide.body}</p>
+              </li>
+            ) : null;
+          })}
+        </ul>
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          In every game the Dungeon Master can set the exact amount a character needs for their next step.
+        </p>
       </section>
 
       <section className="mx-auto max-w-6xl px-5 pb-20 sm:px-8">

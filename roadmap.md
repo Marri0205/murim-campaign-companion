@@ -60,3 +60,6 @@
 - [x] Prestige stat on every character
 - [x] Check nothing from one game shows in another
 - [x] Give the owner a bullet list of everything added and where
+- [x] Dungeon Master sets the exact EXP / cultivation / power level needed for the next step, in every game
+- [x] One level per game tied to its own measure (Dragon Ball power level rises with each fight); leveling of each game shown on the home page
+- [ ] Uploaded feature classification list — waits on the owner saying whether to build all of it and in what order

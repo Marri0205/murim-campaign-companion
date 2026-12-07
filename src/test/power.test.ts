@@ -17,23 +17,24 @@ describe("Each game keeps its own power system", () => {
 
   it("a Transformer has no realm: it is stronger the more Energon it holds", () => {
     const weak = standing("transformers", { ...base, realm: 12, stage: 4, max_ki: 100 });
-    const strong = standing("transformers", { ...base, realm: 1, stage: 1, max_ki: 20_000 });
-    expect(weak.rank).toBe("Power 100");
-    expect(strong.rank).toBe("Power 20,000");
+    const strong = standing("transformers", { ...base, realm: 1, stage: 1, max_ki: 20_000, level: 5 });
+    expect(weak.rank).toBe("Power 100 · Level 1");
+    expect(strong.rank).toBe("Power 20,000 · Level 5");
     expect(strong.proficiency).toBeGreaterThan(weak.proficiency);
+    expect(weak.proficiency).toBe(2);
   });
 
   it("a Transformer is also stronger with parts built into its body", () => {
     expect(transformerPower({ max_ki: 400, power: 0 })).toBe(400);
     expect(transformerPower({ max_ki: 400, power: 250 })).toBe(650);
-    expect(standing("transformers", { ...base, max_ki: 400, power: 250 }).proficiency).toBeGreaterThan(standing("transformers", { ...base, max_ki: 400 }).proficiency);
+    expect(standing("transformers", { ...base, max_ki: 400, power: 250 }).rank).toBe("Power 650 · Level 1");
   });
 
   it("One Piece ranks by bounty and Dragon Ball by power level", () => {
-    expect(standing("onepiece", base).rank).toBe("No bounty yet");
-    expect(standing("onepiece", { ...base, power: 300_000_000 }).rank).toBe("Bounty ฿300,000,000 · Super Rookie");
-    expect(standing("dragonball", { ...base, power: 9001 }).rank).toBe("Power Level 9,001");
-    expect(standing("dragonball", { ...base, power: 150_000_000 }).proficiency).toBeGreaterThan(standing("dragonball", { ...base, power: 9001 }).proficiency);
+    expect(standing("onepiece", base).rank).toBe("Level 1 · No bounty yet");
+    expect(standing("onepiece", { ...base, power: 300_000_000, level: 4 }).rank).toBe("Level 4 · Bounty ฿300,000,000 · Super Rookie");
+    expect(standing("dragonball", { ...base, power: 9001, level: 3 }).rank).toBe("Power Level 9,001 · Level 3");
+    expect(standing("dragonball", { ...base, power: 150_000_000, level: 9 }).proficiency).toBeGreaterThan(standing("dragonball", { ...base, power: 9001, level: 3 }).proficiency);
   });
 
   it("Haki and a Devil Fruit have to be gained: a One Piece character starts with neither", () => {

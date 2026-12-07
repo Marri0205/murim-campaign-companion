@@ -231,10 +231,12 @@ export type Database = {
           intelligence: number
           inventory: NonNullable<Json>
           ki: number
+          level: number
           martial_path: string
           max_hp: number
           max_ki: number
           name: string
+          next_cost: number | null
           owner_id: string
           power: number
           prestige: number
@@ -279,10 +281,12 @@ export type Database = {
           intelligence?: number
           inventory?: NonNullable<Json>
           ki?: number
+          level?: number
           martial_path?: string
           max_hp?: number
           max_ki?: number
           name: string
+          next_cost?: number | null
           owner_id: string
           power?: number
           prestige?: number
@@ -326,10 +330,12 @@ export type Database = {
           intelligence?: number
           inventory?: NonNullable<Json>
           ki?: number
+          level?: number
           martial_path?: string
           max_hp?: number
           max_ki?: number
           name?: string
+          next_cost?: number | null
           owner_id?: string
           power?: number
           prestige?: number

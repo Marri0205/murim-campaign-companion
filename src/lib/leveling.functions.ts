@@ -1,44 +1,83 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { Database } from "@/integrations/supabase/types";
 import { ATTRIBUTES, abilityMod } from "@/lib/game";
-import { levelPlan } from "@/lib/leveling";
+import { afterFight, levelPlan } from "@/lib/leveling";
 import { roleScore } from "@/lib/power";
 
 type Result = { ok: true; now: string } | { ok: false; error: string };
 
+type Access = { supabase: SupabaseClient<Database>; userId: string };
+type Row = Database["public"]["Tables"]["characters"]["Row"];
+
+/** Reads a character with its game's theme and Constitution modifier, and whether the caller plays or runs it. */
+async function load(ctx: Access, characterId: string) {
+  const found = await ctx.supabase.from("characters").select("*").eq("id", characterId).maybeSingle();
+  const c: Row | null = found.data;
+  if (!c) return null;
+  const camp = c.campaign_id ? await ctx.supabase.from("campaigns").select("dm_id").eq("id", c.campaign_id).maybeSingle() : null;
+  const isDm = camp?.data?.dm_id === ctx.userId;
+  const system = c.system_id ? await ctx.supabase.from("game_systems").select("theme, is_builtin, stats").eq("id", c.system_id).maybeSingle() : null;
+  if (c.system_id && !system?.data) return null;
+  const theme = system?.data ? (system.data.is_builtin ? system.data.theme : "custom") : "murim";
+  const sheet = c.custom_stats && typeof c.custom_stats === "object" && !Array.isArray(c.custom_stats) ? c.custom_stats : {};
+  const listed = Array.isArray(system?.data?.stats) ? (system.data.stats as unknown as { key: string; label: string }[]) : [];
+  const stats = c.system_id
+    ? listed.map((s) => ({ label: String(s.label), value: Number(sheet[String(s.key)] ?? 10) || 10 }))
+    : ATTRIBUTES.map((a) => ({ label: a.label as string, value: c[a.key] }));
+  return { c, theme, conMod: abilityMod(roleScore(stats, "constitution")), isOwner: c.owner_id === ctx.userId, isDm, inCampaign: c.campaign_id !== null };
+}
+
 /**
- * Takes the next level (or cultivation stage) and spends its EXP. Done on the server because realm, level and
- * maximum health are locked for players inside a campaign: here the cost is checked before they change.
+ * Takes the next level (or cultivation stage), spending its EXP where the game levels with EXP. Done on the
+ * server because realm, level and maximum health are locked for players inside a campaign: here the amount
+ * needed (the usual one, or the one the Dungeon Master set) is checked before they change.
  */
 export const levelUp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ characterId: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }): Promise<Result> => {
-    const found = await context.supabase.from("characters").select("*").eq("id", data.characterId).maybeSingle();
-    const c = found.data;
-    if (!c) return { ok: false, error: "Character not found." };
-    if (c.owner_id !== context.userId) {
-      const camp = c.campaign_id ? await context.supabase.from("campaigns").select("dm_id").eq("id", c.campaign_id).maybeSingle() : null;
-      if (camp?.data?.dm_id !== context.userId) return { ok: false, error: "Only the character's player or Dungeon Master can level it up." };
-    }
-    const system = c.system_id ? await context.supabase.from("game_systems").select("theme, is_builtin, stats").eq("id", c.system_id).maybeSingle() : null;
-    if (c.system_id && !system?.data) return { ok: false, error: "This character's game could not be read." };
-    const theme = system?.data ? (system.data.is_builtin ? system.data.theme : "custom") : "murim";
-    const sheet = c.custom_stats && typeof c.custom_stats === "object" && !Array.isArray(c.custom_stats) ? c.custom_stats : {};
-    const listed = Array.isArray(system?.data?.stats) ? (system.data.stats as unknown as { key: string; label: string }[]) : [];
-    const stats = c.system_id
-      ? listed.map((s) => ({ label: String(s.label), value: Number(sheet[String(s.key)] ?? 10) || 10 }))
-      : ATTRIBUTES.map((a) => ({ label: a.label as string, value: c[a.key] }));
-
-    const plan = levelPlan(theme, c, abilityMod(roleScore(stats, "constitution")));
+    const got = await load(context, data.characterId);
+    if (!got) return { ok: false, error: "Character not found." };
+    if (!got.isOwner && !got.isDm) return { ok: false, error: "Only the character's player or Dungeon Master can level it up." };
+    const { c } = got;
+    const plan = levelPlan(got.theme, c, got.conMod);
     if (!plan.next) return { ok: false, error: "Already at the highest level." };
-    if (!plan.patch) return { ok: false, error: `Not enough EXP: ${plan.cost.toLocaleString("en-US")} needed, ${plan.exp.toLocaleString("en-US")} earned.` };
+    if (!plan.patch) return { ok: false, error: `Not enough ${plan.unit}: ${plan.cost.toLocaleString("en-US")} needed, ${plan.have.toLocaleString("en-US")} reached.` };
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // Only if nothing changed meanwhile, so the same EXP is never spent twice.
     const saved = await supabaseAdmin.from("characters").update(plan.patch).eq("id", c.id).eq("updated_at", c.updated_at).select("id");
     if (saved.error || saved.data.length === 0) return { ok: false, error: "The level-up could not be saved. Try again." };
     return { ok: true, now: plan.next };
+  });
+
+/**
+ * Records one finished fight for each character: a Dragon Ball power level rises (and the level with it), every
+ * other game gains fight EXP. Inside a campaign only the Dungeon Master may record it, so a player cannot raise
+ * a locked power level alone; outside a campaign the character's owner may.
+ */
+export const recordFight = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ characterIds: z.array(z.string().uuid()).min(1).max(30) }).parse(d))
+  .handler(async ({ data, context }): Promise<{ recorded: number; refused: number }> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    let recorded = 0;
+    let refused = 0;
+    for (const id of new Set(data.characterIds)) {
+      const got = await load(context, id);
+      if (!got || !(got.inCampaign ? got.isDm : got.isOwner)) {
+        refused++;
+        continue;
+      }
+      const patch = afterFight(got.theme, got.c, got.conMod);
+      const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
+      if (saved.error || saved.data.length === 0) refused++;
+      else recorded++;
+    }
+    return { recorded, refused };
   });

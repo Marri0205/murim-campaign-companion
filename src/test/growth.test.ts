@@ -90,7 +90,7 @@ describe("levelling up", () => {
     const base = { realm: 1, stage: 1, power: 1, hp: 20, max_hp: 20, ki: 10, max_ki: 10 };
     expect(levelPlan("onepiece", { ...base, growth: { exp: 99 } }).patch).toBeNull();
     const up = levelPlan("onepiece", { ...base, growth: { exp: 120 } }, 1).patch;
-    expect(up?.growth.level).toBe(2);
+    expect(up?.level).toBe(2);
     expect(up?.growth.exp).toBe(20);
     expect(up?.max_hp).toBe(26);
     expect(up?.realm).toBeUndefined();
@@ -116,5 +116,44 @@ describe("levelling up", () => {
     expect(levelPlan("murim", { ...base, realm: 1, stage: 4 }).patch).toMatchObject({ realm: 2, stage: 1 });
     expect(levelPlan("murim", { ...base, realm: 12, stage: 4 }).next).toBeNull();
     expect(levelPlan(null, { ...base, realm: 1, stage: 1, growth: { exp: 99 } }).ready).toBe(false);
+  });
+
+  it("lets the Dungeon Master set the exact amount the next step needs, in every game", async () => {
+    const { levelPlan } = await import("@/lib/leveling");
+    const base = { realm: 1, stage: 1, power: 1, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 60 } };
+    for (const game of ["murim", "onepiece", "dnd5e", "custom"]) {
+      expect(levelPlan(game, base).ready).toBe(false);
+      const set = levelPlan(game, { ...base, next_cost: 50 });
+      expect(set).toMatchObject({ cost: 50, custom: true, ready: true });
+      expect(set.patch?.growth.exp).toBe(10);
+      expect(set.patch?.next_cost).toBeNull();
+    }
+    expect(levelPlan("dragonball", { ...base, power: 40, next_cost: 30 }).patch?.level).toBe(2);
+    expect(levelPlan("transformers", { ...base, max_ki: 100, power: 0, next_cost: 5000 }).ready).toBe(false);
+  });
+
+  it("raises a Dragon Ball power level with each fight, and the level with it", async () => {
+    const { afterFight, fightPowerGain, levelPlan, powerLevelNeeded } = await import("@/lib/leveling");
+    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 7 } };
+    expect(fightPowerGain(0)).toBe(10);
+    expect(fightPowerGain(9000)).toBe(900);
+    expect(afterFight("dragonball", base)).toEqual({ power: 10 });
+    expect(powerLevelNeeded(2)).toBe(powerLevelNeeded(1) * 10);
+    const up = afterFight("dragonball", { ...base, power: 95 });
+    expect(up).toMatchObject({ power: 105, level: 2, next_cost: null });
+    expect(up.growth).toBeUndefined();
+    expect(levelPlan("dragonball", { ...base, power: 99 })).toMatchObject({ unit: "Power Level", cost: 100, ready: false, spends: false });
+  });
+
+  it("gives EXP for a fight in every other game, and levels a Transformer by its power", async () => {
+    const { afterFight, levelPlan } = await import("@/lib/leveling");
+    const base = { realm: 1, stage: 1, power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 7 } };
+    for (const game of ["murim", "onepiece", "transformers", "dnd5e", "custom"]) {
+      const after = afterFight(game, base);
+      expect(after.growth?.exp).toBe(9);
+      expect(after.power).toBeUndefined();
+    }
+    expect(levelPlan("transformers", { ...base, max_ki: 300, power: 250 })).toMatchObject({ unit: "Power", have: 550, cost: 500, ready: true });
+    expect(levelPlan("transformers", { ...base, max_ki: 300, power: 250 }).patch).toMatchObject({ level: 2, growth: { exp: 7 } });
   });
 });

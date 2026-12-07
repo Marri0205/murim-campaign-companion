@@ -3,7 +3,10 @@
 import { clamp, proficiencyBonus, realmLabel } from "@/lib/game";
 
 export type PowerKind = "realm" | "bounty" | "power-level" | "upgrades" | "level" | "tiers";
-type Sheet = { realm: number; stage: number; power: number; max_ki: number };
+type Sheet = { realm: number; stage: number; power: number; max_ki: number; level?: number };
+/** The one level of a game that levels by number, and the proficiency bonus it gives (it rises every four levels, up to +6). */
+const plainLevel = (c: Sheet) => clamp(Math.floor(Number(c.level) || 1), 1, 100);
+const levelProficiency = (level: number) => 2 + Math.min(4, Math.floor((level - 1) / 4));
 export type Standing = {
   kind: PowerKind;
   /** Heading of the panel on the sheet. */
@@ -59,29 +62,29 @@ export function standing(theme: string | null | undefined, c: Sheet, tiers: read
       return {
         kind,
         title: "Bounty",
-        rank: power > 0 ? `Bounty ฿${fmt(power)} · ${BOUNTY_CLASSES[i] ?? ""}` : "No bounty yet",
-        level: Math.max(1, i),
-        proficiency: 2 + Math.max(0, i - 1),
-        field: { label: "Bounty (berries)", min: 0, max: POWER_MAX, help: "A pirate's standing is the bounty on their head. Haki and a Devil Fruit are not given at the start: they are gained in play." },
+        rank: `Level ${plainLevel(c)} · ${power > 0 ? `Bounty ฿${fmt(power)} · ${BOUNTY_CLASSES[i] ?? ""}` : "No bounty yet"}`,
+        level: plainLevel(c),
+        proficiency: levelProficiency(plainLevel(c)),
+        field: { label: "Bounty (berries)", min: 0, max: POWER_MAX, help: "The bounty on a pirate's head is their fame, set as their name spreads; the level is earned with EXP. Haki and a Devil Fruit are not given at the start: they are gained in play." },
       };
     }
     case "power-level":
       return {
         kind,
         title: "Power Level",
-        rank: `Power Level ${fmt(Math.max(1, power))}`,
-        level: 1 + step(power, [100, 10_000, 1_000_000, 100_000_000]),
-        proficiency: 2 + step(power, [100, 10_000, 1_000_000, 100_000_000]),
-        field: { label: "Power Level", min: 0, max: POWER_MAX, help: "Strength is read as a power level, as a scouter would. Transformations are techniques, not ranks." },
+        rank: `Power Level ${fmt(Math.max(1, power))} · Level ${plainLevel(c)}`,
+        level: plainLevel(c),
+        proficiency: levelProficiency(plainLevel(c)),
+        field: { label: "Power Level", min: 0, max: POWER_MAX, help: "Strength is read as a power level, as a scouter would, and it rises with every fight. The level follows it. Transformations are techniques, not ranks." },
       };
     case "upgrades": {
       const total = transformerPower(c);
       return {
         kind,
         title: "Power",
-        rank: `Power ${fmt(total)}`,
-        level: 1 + step(total, [500, 2_000, 10_000, 30_000]),
-        proficiency: 2 + step(total, [500, 2_000, 10_000, 30_000]),
+        rank: `Power ${fmt(total)} · Level ${plainLevel(c)}`,
+        level: plainLevel(c),
+        proficiency: levelProficiency(plainLevel(c)),
         field: { label: "Upgrades (installed parts)", min: 0, max: POWER_MAX, help: "A Transformer grows stronger by holding more Energon and by having equipment or salvaged and newly made parts built into its body by an engineer or mechanic. There are no realms or stages." },
       };
     }

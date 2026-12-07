@@ -141,6 +141,13 @@
       "when": 1796604480716,
       "tag": "0019_prestige_and_retire_shadows",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796605590410,
+      "tag": "0020_character_level_and_next_cost",
+      "breakpoints": true
     }
   ]
 }

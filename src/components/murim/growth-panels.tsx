@@ -37,9 +37,9 @@ import {
   type Growth,
   type TrainingKind,
 } from "@/lib/growth";
-import { levelPlan } from "@/lib/leveling";
-import { levelUp } from "@/lib/leveling.functions";
-import { roleScore, spellNumbers } from "@/lib/power";
+import { fightPowerGain, levelPlan } from "@/lib/leveling";
+import { levelUp, recordFight } from "@/lib/leveling.functions";
+import { POWER_MAX, roleScore, spellNumbers } from "@/lib/power";
 
 type Save = (patch: CharacterPatch) => Promise<void>;
 type Props = { c: Character; save: Save; canEdit: boolean; canEditCore: boolean; rules: SheetRules };
@@ -123,29 +123,51 @@ function insightBonus(c: Character, rules: SheetRules) {
   return checkSpec({ score: stat.value, statKey: skill.ability, proficiency: trainedBonus(level, rules.power.proficiency), mode: "normal", load }).modifier;
 }
 
-/** Level in most games, cultivation in Murim: what the next step costs in EXP and the button that takes it. */
-function LevelPanel({ c, canEdit, rules }: Pick<Props, "c" | "canEdit" | "rules">) {
+/** Level in most games, cultivation in Murim: what the next step needs, the button that takes it, and the Dungeon Master's own amount. */
+function LevelPanel({ c, save, canEdit, canEditCore, rules }: Props) {
   const queryClient = useQueryClient();
   const raise = useServerFn(levelUp);
+  const fought = useServerFn(recordFight);
   const [busy, setBusy] = useState(false);
   const theme = rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim";
   const plan = levelPlan(theme, c, Math.floor((roleScore(rules.stats, "constitution") - 10) / 2));
   const verb = plan.title === "Cultivation" ? "Break through" : "Level up";
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["character", c.id] }),
+      queryClient.invalidateQueries({ queryKey: ["campaign-characters"] }),
+    ]);
   const go = async () => {
     setBusy(true);
     try {
       const res = await raise({ data: { characterId: c.id } });
       if (res.ok) toast.success(`${verb}: ${res.now}`);
       else toast.error(res.error);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["character", c.id] }),
-        queryClient.invalidateQueries({ queryKey: ["campaign-characters"] }),
-      ]);
+      await refresh();
     } catch {
       toast.error("The level-up could not be saved. Try again.");
     } finally {
       setBusy(false);
     }
+  };
+  const fight = async () => {
+    setBusy(true);
+    try {
+      const res = await fought({ data: { characterIds: [c.id] } });
+      if (res.recorded > 0) toast.success("Fight recorded: the power level rose.");
+      else toast.error("Only the Dungeon Master records fights inside a campaign.");
+      await refresh();
+    } catch {
+      toast.error("The fight could not be recorded. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setNeeded = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const n = Math.floor(Number(new FormData(e.currentTarget).get("needed")));
+    if (!Number.isFinite(n) || n < 1) return;
+    void save({ next_cost: Math.min(n, POWER_MAX) });
   };
   return (
     <Panel title={plan.title} hanzi="境" className="lg:col-span-2">
@@ -153,23 +175,56 @@ function LevelPanel({ c, canEdit, rules }: Pick<Props, "c" | "canEdit" | "rules"
       {plan.next ? (
         <>
           <div className="mt-3">
-            <Meter label={`EXP toward ${plan.next}`} tone="gold" value={Math.min(plan.exp, plan.cost)} max={plan.cost} />
+            <Meter label={`${plan.unit} toward ${plan.next}`} tone="gold" value={Math.min(plan.have, plan.cost)} max={plan.cost} />
           </div>
           <p className="mt-2 text-sm tabular-nums text-muted-foreground" data-testid="level-cost">
-            {plan.exp.toLocaleString("en-US")} / {plan.cost.toLocaleString("en-US")} EXP needed for <span className="text-foreground">{plan.next}</span>
+            {plan.have.toLocaleString("en-US")} / {plan.cost.toLocaleString("en-US")} {plan.unit} needed for <span className="text-foreground">{plan.next}</span>
+            {plan.custom ? " (set by the Dungeon Master)" : ""}
           </p>
-          {canEdit ? (
-            <Button className="mt-3" disabled={!plan.ready || busy} onClick={() => void go()}>
-              {verb}
-            </Button>
-          ) : null}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {canEdit ? (
+              <Button disabled={!plan.ready || busy} onClick={() => void go()}>
+                {verb}
+              </Button>
+            ) : null}
+            {theme === "dragonball" && canEditCore ? (
+              <Button variant="secondary" disabled={busy} onClick={() => void fight()}>
+                Fought (+{fightPowerGain(plan.have).toLocaleString("en-US")} power level)
+              </Button>
+            ) : null}
+          </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            {plan.gives}{" "}
-            {plan.title === "Cultivation"
-              ? "Twelve realms, each with Early, Middle, Late and Peak: every stage costs more EXP than the last and every realm three times the realm before."
-              : "Each level costs half as much EXP again as the one before."}{" "}
-            The EXP is spent when you advance.
+            {plan.gives} {plan.rule} {plan.spends ? "The EXP is spent when you advance." : ""}
+            {theme === "dragonball" ? " Inside a campaign the Dungeon Master records each fight, and ending combat records it for everyone who fought." : ""}
           </p>
+          {canEditCore ? (
+            <form onSubmit={setNeeded} className="mt-4 border-t border-border pt-3">
+              <label className="block text-xs uppercase tracking-wider text-muted-foreground" htmlFor={`needed-${c.id}`}>
+                {plan.unit} needed for the next step
+              </label>
+              <div className="mt-1 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
+                <input
+                  id={`needed-${c.id}`}
+                  key={`${plan.now}-${plan.cost}`}
+                  name="needed"
+                  type="number"
+                  min={1}
+                  max={POWER_MAX}
+                  defaultValue={plan.cost}
+                  className="field tabular-nums"
+                />
+                <Button type="submit" variant="secondary">
+                  Set
+                </Button>
+                <Button type="button" variant="ghost" disabled={!plan.custom} onClick={() => void save({ next_cost: null })}>
+                  Usual
+                </Button>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {c.campaign_id ? "The Dungeon Master" : "Outside a campaign, you"} can set the exact amount this step needs. It goes back to the usual amount after the step is taken.
+              </p>
+            </form>
+          ) : null}
         </>
       ) : (
         <p className="mt-2 text-sm text-muted-foreground">The highest {plan.title === "Cultivation" ? "realm" : "level"} has been reached.</p>
@@ -178,10 +233,12 @@ function LevelPanel({ c, canEdit, rules }: Pick<Props, "c" | "canEdit" | "rules"
   );
 }
 
-export function TrainingTab({ c, save, canEdit, rules }: Props) {
+export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
   const g = toGrowth(c.growth);
   const write = (growth: Growth, extra: CharacterPatch = {}) => save({ ...extra, growth });
   const cultivation = rules.power.kind === "realm";
+  // Dragon Ball and Transformers level by their own power, so EXP has no use there and is not shown.
+  const levelsByPower = rules.power.kind === "power-level" || rules.power.kind === "upgrades";
   const insight = insightBonus(c, rules);
 
   const train = (e: FormEvent<HTMLFormElement>) => {
@@ -207,7 +264,8 @@ export function TrainingTab({ c, save, canEdit, rules }: Props) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <LevelPanel c={c} canEdit={canEdit} rules={rules} />
+      <LevelPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
+{levelsByPower ? null : (
       <Panel title="Experience" hanzi="驗">
         <p className="font-display text-4xl tabular-nums text-gold" data-testid="exp">
           {g.exp.toLocaleString()} <span className="text-base text-muted-foreground">EXP</span>
@@ -226,6 +284,7 @@ export function TrainingTab({ c, save, canEdit, rules }: Props) {
           EXP comes slowly from everything: training, fighting, exploring, using an ability (+{EXP_FOR.technique}) or equipping gear (+{EXP_FOR.equip}).
         </p>
       </Panel>
+      )}
 
       <Panel title="Ideals" hanzi="志">
         <textarea
