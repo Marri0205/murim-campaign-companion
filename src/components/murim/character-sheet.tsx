@@ -8,7 +8,7 @@ import { FightingTab, PowerStrip } from "@/components/murim/fight-panels";
 import { ClassEditor, SpellHeader, TrainingTab } from "@/components/murim/growth-panels";
 import { BiographyTab, HealthTab, PersonalPanel, Portrait } from "@/components/murim/profile-panels";
 import { frozenByDeath, toCondition } from "@/lib/profile";
-import { EXP_FOR, logGain, toGrowth, touchMastery } from "@/lib/growth";
+import { logGain, toGrowth, touchMastery } from "@/lib/growth";
 import { gainUnit } from "@/lib/leveling";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { currenciesFor, treasureLabel } from "@/lib/games";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
+import { useRewards } from "@/hooks/use-rewards";
 import { rulesFor, themeOf, useSystems, type SheetRules } from "@/hooks/use-systems";
 import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
 import { HAKI_TYPES, VEHICLE_SPEED, altModeName, combatNumbers, toPirateTraits, type PirateTraits } from "@/lib/power";
@@ -642,6 +643,7 @@ function AddForm({ children, onAdd, label }: { children: ReactNode; onAdd: (form
 
 function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId: string }) {
   const energy = rules.energyLabel;
+  const rewards = useRewards(c);
   const roll = useRoller({ userId, campaignId: c.campaign_id, roller: c.name });
 
   const use = async (t: Technique) => {
@@ -650,7 +652,7 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
       toast.error(`Not enough ${energy} for ${t.name}: it needs ${t.kiCost}, you have ${c.ki}.`);
       return;
     }
-    await save({ ki: spent.ki, growth: logGain(touchMastery(toGrowth(c.growth), t.name, 0.5, EXP_FOR.technique, newId), `Used ${t.name}`, EXP_FOR.technique, gainUnit(themeOf(rules)), new Date().toISOString()) });
+    await save({ ki: spent.ki, growth: logGain(touchMastery(toGrowth(c.growth), t.name, 0.5, rewards.actions.technique, newId), `Used ${t.name}`, rewards.actions.technique, gainUnit(themeOf(rules)), new Date().toISOString()) });
     const dice = parseDice(t.damage);
     if (dice) {
       const r = await roll(dice, t.name);
@@ -716,6 +718,7 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
 
 function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
   const theme = themeOf(rules);
+  const rewards = useRewards(c);
   const treasure = treasureLabel(theme);
   const kindLabel: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: `${treasure}s` };
   const weight = carriedWeight(c.inventory);
@@ -793,7 +796,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
                               ? patchItem(i.id, { equipped: false })
                               : void save({
                                   inventory: c.inventory.map((x) => (x.id === i.id ? { ...x, equipped: true } : x)),
-                                  growth: logGain(touchMastery(toGrowth(c.growth), i.name, 1, EXP_FOR.equip, newId), `Equipped ${i.name}`, EXP_FOR.equip, gainUnit(themeOf(rules)), new Date().toISOString()),
+                                  growth: logGain(touchMastery(toGrowth(c.growth), i.name, 1, rewards.actions.equip, newId), `Equipped ${i.name}`, rewards.actions.equip, gainUnit(themeOf(rules)), new Date().toISOString()),
                                 })
                           }>
                           {i.equipped ? "Unequip" : "Equip"}
@@ -1047,7 +1050,7 @@ export function CharacterSheet({
           <TrainingTab {...props} />
         </TabsContent>
         <TabsContent value="fighting">
-          <FightingTab c={c} canEditCore={canEditCore && canEdit} rules={rules} />
+          <FightingTab c={c} canEditCore={canEditCore && canEdit} rules={rules} save={save} />
         </TabsContent>
         <TabsContent value="inventory">
           <InventoryTab {...props} />

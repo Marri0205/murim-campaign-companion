@@ -445,6 +445,8 @@ function CharactersPage() {
       {shown.length === 0 ? <EmptyNote>You have no {active.label} characters yet. Forge your first one.</EmptyNote> : null}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((c) => {
+          // Wait for the games to load, so a character never shows under another game's rules.
+          if (c.system_id && !systems) return null;
           const rules = rulesFor(c, systems);
           return (
             <li key={c.id}>

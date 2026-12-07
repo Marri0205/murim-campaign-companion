@@ -21,6 +21,9 @@ import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
 import { campaignCharactersQuery, campaignQuery, membersQuery, updateCharacter, type Character } from "@/lib/data";
 import { clamp, type ItemKind } from "@/lib/game";
+import { gainUnit } from "@/lib/leveling";
+import { toRewards } from "@/lib/rewards";
+import { RewardsEditor } from "@/components/murim/rewards-editor";
 
 export const Route = createFileRoute("/_authenticated/dm/$id")({
   head: () => ({
@@ -229,6 +232,24 @@ function DmDashboard() {
         <TabsContent value="rewards">
           <Panel title="Grant rewards" hanzi="賞">
             <Rewards campaignId={id} party={party} theme={game.theme} />
+          </Panel>
+          <Panel title="Basic amounts" hanzi="定" className="mt-4">
+            <p className="mb-3 text-sm text-muted-foreground">
+              What each kind of fight, action and deed gives every character in this campaign. Nothing is fixed: change any of it, leave a fight empty to keep the usual amount, and give your own
+              amount for a single fight when ending combat or from a character's Fighting tab.
+            </p>
+            <RewardsEditor
+              key={JSON.stringify(campaign.rewards)}
+              value={toRewards(campaign.rewards)}
+              unit={gainUnit(game.theme)}
+              theme={game.theme}
+              onSave={async (next) => {
+                const { error } = await supabase.from("campaigns").update({ rewards: next }).eq("id", id);
+                if (error) toast.error("The amounts could not be saved.");
+                else toast.success("Amounts saved.");
+                await queryClient.invalidateQueries({ queryKey: ["campaign", id] });
+              }}
+            />
           </Panel>
         </TabsContent>
         <TabsContent value="missions">

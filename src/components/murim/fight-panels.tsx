@@ -4,15 +4,19 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
+import { RewardsEditor } from "@/components/murim/rewards-editor";
 import { Button } from "@/components/ui/button";
+import { useRewards } from "@/hooks/use-rewards";
 import { themeOf, type SheetRules } from "@/hooks/use-systems";
-import type { Character } from "@/lib/data";
+import { supabase } from "@/integrations/supabase/client";
+import type { Character, CharacterPatch } from "@/lib/data";
 import { toGrowth, type Gain } from "@/lib/growth";
-import { DEEDS, FIGHT_DIFFICULTIES, MAX_AWARD, fightGain, gainUnit, levelPlan, type FightDifficulty } from "@/lib/leveling";
+import { FIGHT_DIFFICULTIES, fightGain, gainUnit, levelPlan } from "@/lib/leveling";
 import { awardProgress, recordFight } from "@/lib/leveling.functions";
 import { roleScore } from "@/lib/power";
+import { MAX_AWARD, type FightDifficulty, type Rewards } from "@/lib/rewards";
 
-type Props = { c: Character; canEditCore: boolean; rules: SheetRules };
+type Props = { c: Character; canEditCore: boolean; rules: SheetRules; save: (patch: CharacterPatch) => Promise<void> };
 const fmt = (n: number) => n.toLocaleString("en-US");
 const gainLine = (g: Gain) => (g.amount > 0 ? `+${fmt(g.amount)} ${g.unit}` : "");
 
@@ -54,7 +58,7 @@ export function PowerStrip({ c, rules }: Pick<Props, "c" | "rules">) {
 }
 
 /** Fights (the harder, the more they give), rewards for anything else, and the list of what was gained. */
-export function FightingTab({ c, canEditCore, rules }: Props) {
+export function FightingTab({ c, canEditCore, rules, save }: Props) {
   const queryClient = useQueryClient();
   const fought = useServerFn(recordFight);
   const award = useServerFn(awardProgress);
@@ -62,6 +66,7 @@ export function FightingTab({ c, canEditCore, rules }: Props) {
   const theme = themeOf(rules);
   const unit = gainUnit(theme);
   const g = toGrowth(c.growth);
+  const rewards = useRewards(c);
   const who = c.campaign_id ? "The Dungeon Master" : "You";
 
   const run = async (work: () => Promise<string | null>) => {
@@ -93,6 +98,33 @@ export function FightingTab({ c, canEditCore, rules }: Props) {
       return null;
     });
 
+  const ownFight = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const amount = Math.min(MAX_AWARD, Math.floor(Number(new FormData(e.currentTarget).get("amount")) || 0));
+    if (amount < 1) return;
+    e.currentTarget.reset();
+    void run(async () => {
+      const res = await fought({ data: { characterIds: [c.id], amount } });
+      if (res.recorded === 0) return "Only the Dungeon Master records fights inside a campaign.";
+      toast.success(`Fight: +${fmt(amount)} ${unit}`);
+      return null;
+    });
+  };
+
+  const saveRewards = async (next: Rewards) => {
+    if (c.campaign_id) {
+      const { error } = await supabase.from("campaigns").update({ rewards: next }).eq("id", c.campaign_id);
+      if (error) {
+        toast.error("The amounts could not be saved.");
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: ["campaign", c.campaign_id] });
+    } else {
+      await save({ growth: { ...g, rewards: next } });
+    }
+    toast.success("Amounts saved.");
+  };
+
   const custom = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -111,7 +143,7 @@ export function FightingTab({ c, canEditCore, rules }: Props) {
         </p>
         <ul className="mt-3 grid gap-2">
           {FIGHT_DIFFICULTIES.map((d) => {
-            const gain = fightGain(theme, c, d.key);
+            const gain = fightGain(theme, c, d.key, rewards);
             return (
               <li key={d.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border bg-background/50 px-3 py-2">
                 <div className="min-w-0">
@@ -131,8 +163,16 @@ export function FightingTab({ c, canEditCore, rules }: Props) {
             );
           })}
         </ul>
+        {canEditCore ? (
+          <form onSubmit={ownFight} className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-border pt-3">
+            <input name="amount" type="number" min={1} max={MAX_AWARD} required aria-label={`Own amount of ${unit} for this fight`} placeholder={`Above and beyond: own amount of ${unit}`} className="field tabular-nums" />
+            <Button type="submit" disabled={busy}>
+              Record fight
+            </Button>
+          </form>
+        ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          The harder the fight, the more it gives. {who} record{c.campaign_id ? "s" : ""} each fight and say{c.campaign_id ? "s" : ""} how hard it was
+          The harder the fight, the more it gives; none of these amounts is fixed. {who} record{c.campaign_id ? "s" : ""} each fight and say{c.campaign_id ? "s" : ""} how hard it was
           {c.campaign_id ? "; ending combat in the campaign records it for everyone who fought" : ""}. A fight only adds toward the next step: the level never rises by itself.
         </p>
       </Panel>
@@ -144,7 +184,7 @@ export function FightingTab({ c, canEditCore, rules }: Props) {
         {canEditCore ? (
           <>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              {DEEDS.map((d) => (
+              {rewards.deeds.map((d) => (
                 <Button key={d.label} variant="secondary" disabled={busy} className="h-auto whitespace-normal py-2" onClick={() => void reward(d.label, d.amount)}>
                   {d.label} (+{d.amount})
                 </Button>
@@ -162,6 +202,18 @@ export function FightingTab({ c, canEditCore, rules }: Props) {
           <p className="mt-3 text-xs text-muted-foreground">Inside a campaign the Dungeon Master gives these rewards.</p>
         )}
       </Panel>
+
+      {canEditCore ? (
+        <Panel title="Basic amounts" hanzi="定" className="lg:col-span-2">
+          <p className="mb-3 text-sm text-muted-foreground">
+            {c.campaign_id
+              ? "Set what each kind of fight, action and deed gives in this campaign. It applies to every character in it."
+              : "Set what each kind of fight, action and deed gives this character. Inside a campaign its Dungeon Master's amounts are used instead."}{" "}
+            Leave a fight empty to keep the usual amount.
+          </p>
+          <RewardsEditor key={JSON.stringify(rewards)} value={rewards} unit={unit} theme={theme} onSave={saveRewards} />
+        </Panel>
+      ) : null}
 
       <Panel title="What was gained" hanzi="錄" className="lg:col-span-2">
         {g.log.length === 0 ? (

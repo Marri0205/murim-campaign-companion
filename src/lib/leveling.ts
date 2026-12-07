@@ -6,6 +6,7 @@
 import { MAX_HP_CAP, MAX_KI_CAP, REALMS, STAGES, clamp, realmLabel } from "@/lib/game";
 import { MAX_EXP, addExp, logGain, toGrowth, type Growth } from "@/lib/growth";
 import { POWER_MAX, powerLevel, transformerPower } from "@/lib/power";
+import { MAX_AWARD, type FightDifficulty, type Rewards } from "@/lib/rewards";
 
 /** Highest plain level; the cost of the last ones already nears the EXP cap. */
 export const MAX_LEVEL = 40;
@@ -19,8 +20,9 @@ const STAGE_WEIGHT = [1, 1.5, 2, 2.75] as const;
 /** A Dragon Ball fight raises the power level by at least this much. */
 export const FIGHT_POWER_MIN = 10;
 /**
- * How hard a fight was. The harder it was, the more it gives: `exp` in the games that grow with EXP, and
- * `rate` (a share of the current power level) in Dragon Ball. An even fight gives what a fight always gave.
+ * How hard a fight was. The harder it was, the more it gives. These are only the usual amounts, used until the
+ * Dungeon Master (or a player outside a campaign) sets their own in `Rewards`: `exp` in the games that grow with
+ * EXP, and `rate` (a share of the current power level) in Dragon Ball.
  */
 export const FIGHT_DIFFICULTIES = [
   { key: "easy", label: "Easy", note: "Little danger", exp: 1, rate: 0.05 },
@@ -28,25 +30,13 @@ export const FIGHT_DIFFICULTIES = [
   { key: "hard", label: "Hard", note: "Could have been lost", exp: 5, rate: 0.2 },
   { key: "deadly", label: "Deadly", note: "Barely survived", exp: 10, rate: 0.35 },
   { key: "legendary", label: "Legendary", note: "Won against all odds", exp: 20, rate: 0.5 },
-] as const;
-export type FightDifficulty = (typeof FIGHT_DIFFICULTIES)[number]["key"];
-export const DIFFICULTY_KEYS = FIGHT_DIFFICULTIES.map((d) => d.key) as [FightDifficulty, ...FightDifficulty[]];
+] as const satisfies readonly { key: FightDifficulty; label: string; note: string; exp: number; rate: number }[];
 const difficultyOf = (key: FightDifficulty) => FIGHT_DIFFICULTIES.find((d) => d.key === key) ?? FIGHT_DIFFICULTIES[1];
 
 /** What a game counts its growth in: only Dragon Ball has a power level, only a Transformer has power. */
 export function gainUnit(theme: string | null | undefined) {
   return theme === "dragonball" ? "Power Level" : theme === "transformers" ? "Power" : "EXP";
 }
-
-/** Things other than fighting and training that the Dungeon Master (or a player on their own) can reward. */
-export const DEEDS = [
-  { label: "Finished a quest", amount: 10 },
-  { label: "Made a discovery", amount: 5 },
-  { label: "Solved a problem", amount: 3 },
-  { label: "Reached a milestone", amount: 25 },
-] as const;
-/** The most one reward can give. */
-export const MAX_AWARD = 1_000_000;
 
 /** EXP needed to leave this level for the next one: 100, 150, 225, 338... */
 export function expToNextLevel(level: number) {
@@ -75,8 +65,10 @@ export function fightPowerGain(power: number, difficulty: FightDifficulty = "eve
   return Math.max(FIGHT_POWER_MIN, Math.round(Math.max(0, power) * difficultyOf(difficulty).rate));
 }
 
-/** What a fight of this difficulty gives a character, in its game's own unit. */
-export function fightGain(theme: string | null | undefined, c: Pick<Sheet, "power" | "growth">, difficulty: FightDifficulty = "even") {
+/** What a fight of this difficulty gives a character, in its game's own unit: the amount that was set, or the usual one. */
+export function fightGain(theme: string | null | undefined, c: Pick<Sheet, "power" | "growth">, difficulty: FightDifficulty = "even", rewards?: Rewards) {
+  const set = rewards?.fights[difficulty];
+  if (set !== null && set !== undefined) return set;
   return theme === "dragonball" ? fightPowerGain(powerLevel(c), difficulty) : difficultyOf(difficulty).exp;
 }
 
@@ -236,14 +228,22 @@ export function levelPlan(theme: string | null | undefined, c: Sheet, conMod = 0
 type FightPatch = { power?: number; growth: Growth };
 
 /**
- * What one finished fight changes: it only adds to the game's own measure (a share of a Dragon Ball power level,
- * fight EXP everywhere else), more for a harder fight, and notes it in the recent gains. The level never rises by
+ * What one finished fight changes: it only adds to the game's own measure (power level in Dragon Ball, EXP
+ * everywhere else), by the amount set for that kind of fight or the one given for this fight, and notes it. The level never rises by
  * itself: the player or the Dungeon Master takes the step with `levelPlan`, for the amount the Dungeon Master asks.
  */
-export function afterFight(theme: string | null | undefined, c: Sheet, difficulty: FightDifficulty = "even", at = ""): FightPatch {
+export function afterFight(
+  theme: string | null | undefined,
+  c: Sheet,
+  difficulty: FightDifficulty = "even",
+  at = "",
+  /** `rewards`: the amounts set for this campaign or character. `amount`: the Dungeon Master's own amount for this one fight. */
+  opts: { rewards?: Rewards; amount?: number } = {},
+): FightPatch {
   const g = toGrowth(c.growth);
-  const gain = fightGain(theme, c, difficulty);
-  const noted = logGain({ ...g, fights: g.fights + 1 }, `${difficultyOf(difficulty).label} fight`, gain, gainUnit(theme), at);
+  const own = opts.amount !== undefined;
+  const gain = own ? clamp(Math.floor(opts.amount ?? 0) || 0, 0, MAX_AWARD) : fightGain(theme, c, difficulty, opts.rewards);
+  const noted = logGain({ ...g, fights: g.fights + 1 }, own ? "Fight (amount chosen)" : `${difficultyOf(difficulty).label} fight`, gain, gainUnit(theme), at);
   if (theme !== "dragonball") return { growth: addExp(noted, gain) };
   const before = Math.max(0, Math.floor(Number(c.power) || 0));
   return { power: Math.min(POWER_MAX, before + gain), growth: noted };

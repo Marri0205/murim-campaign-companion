@@ -1,0 +1,2 @@
+ALTER TABLE public.campaigns ADD COLUMN rewards jsonb NOT NULL DEFAULT '{}'::jsonb;
+COMMENT ON COLUMN public.campaigns.rewards IS 'Basic reward amounts the Dungeon Master set for fights, actions and deeds; read through toRewards().';

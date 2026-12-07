@@ -6,8 +6,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { Database } from "@/integrations/supabase/types";
 import { ATTRIBUTES, abilityMod } from "@/lib/game";
-import { logGain } from "@/lib/growth";
-import { DIFFICULTY_KEYS, MAX_AWARD, afterDeed, afterFight, levelPlan } from "@/lib/leveling";
+import { logGain, toGrowth } from "@/lib/growth";
+import { afterDeed, afterFight, levelPlan } from "@/lib/leveling";
+import { DIFFICULTY_KEYS, MAX_AWARD, toRewards } from "@/lib/rewards";
 import { roleScore } from "@/lib/power";
 
 type Result = { ok: true; now: string } | { ok: false; error: string };
@@ -20,7 +21,7 @@ async function load(ctx: Access, characterId: string) {
   const found = await ctx.supabase.from("characters").select("*").eq("id", characterId).maybeSingle();
   const c: Row | null = found.data;
   if (!c) return null;
-  const camp = c.campaign_id ? await ctx.supabase.from("campaigns").select("dm_id").eq("id", c.campaign_id).maybeSingle() : null;
+  const camp = c.campaign_id ? await ctx.supabase.from("campaigns").select("dm_id, rewards").eq("id", c.campaign_id).maybeSingle() : null;
   const isDm = camp?.data?.dm_id === ctx.userId;
   const system = c.system_id ? await ctx.supabase.from("game_systems").select("theme, is_builtin, stats").eq("id", c.system_id).maybeSingle() : null;
   if (c.system_id && !system?.data) return null;
@@ -30,7 +31,10 @@ async function load(ctx: Access, characterId: string) {
   const stats = c.system_id
     ? listed.map((s) => ({ label: String(s.label), value: Number(sheet[String(s.key)] ?? 10) || 10 }))
     : ATTRIBUTES.map((a) => ({ label: a.label as string, value: c[a.key] }));
-  return { c, theme, conMod: abilityMod(roleScore(stats, "constitution")), isOwner: c.owner_id === ctx.userId, isDm, inCampaign: c.campaign_id !== null };
+  return { c, theme, conMod: abilityMod(roleScore(stats, "constitution")), isOwner: c.owner_id === ctx.userId, isDm, inCampaign: c.campaign_id !== null,
+    // A campaign has its Dungeon Master's amounts; a character in no campaign has its player's.
+    rewards: c.campaign_id ? toRewards(camp?.data?.rewards) : toGrowth(c.growth).rewards,
+  };
 }
 
 /**
@@ -65,7 +69,7 @@ export const levelUp = createServerFn({ method: "POST" })
  */
 export const recordFight = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ characterIds: z.array(z.string().uuid()).min(1).max(30), difficulty: z.enum(DIFFICULTY_KEYS).default("even") }).parse(d))
+  .inputValidator((d) => z.object({ characterIds: z.array(z.string().uuid()).min(1).max(30), difficulty: z.enum(DIFFICULTY_KEYS).default("even"), amount: z.number().int().min(0).max(MAX_AWARD).optional() }).parse(d))
   .handler(async ({ data, context }): Promise<{ recorded: number; refused: number }> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     let recorded = 0;
@@ -76,7 +80,7 @@ export const recordFight = createServerFn({ method: "POST" })
         refused++;
         continue;
       }
-      const patch = afterFight(got.theme, got.c, data.difficulty, new Date().toISOString());
+      const patch = afterFight(got.theme, got.c, data.difficulty, new Date().toISOString(), data.amount === undefined ? { rewards: got.rewards } : { amount: data.amount });
       const saved = await supabaseAdmin.from("characters").update(patch).eq("id", got.c.id).eq("updated_at", got.c.updated_at).select("id");
       if (saved.error || saved.data.length === 0) refused++;
       else recorded++;

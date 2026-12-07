@@ -74,6 +74,9 @@ function CharacterPage() {
     await navigate({ to: "/characters", replace: true });
   };
 
+  // Wait for the games to load, so the sheet never shows under another game's rules.
+  if (character.system_id && !systems) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>;
+
   return (
     <div className="space-y-4">
       <Link to="/characters" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-gold">

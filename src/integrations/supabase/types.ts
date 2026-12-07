@@ -163,6 +163,7 @@ export type Database = {
           id: string
           invite_code: string
           name: string
+          rewards: NonNullable<Json>
           system_id: string | null
         }
         ComputedFields: never
@@ -176,6 +177,7 @@ export type Database = {
           id?: string
           invite_code?: string
           name: string
+          rewards?: NonNullable<Json>
           system_id?: string | null
         }
         Update: {
@@ -188,6 +190,7 @@ export type Database = {
           id?: string
           invite_code?: string
           name?: string
+          rewards?: NonNullable<Json>
           system_id?: string | null
         }
         Relationships: [

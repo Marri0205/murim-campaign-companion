@@ -20,7 +20,8 @@ import {
 import { rulesFor, useSystems } from "@/hooks/use-systems";
 import { abilityMod, applyDelta, clamp, rollDice } from "@/lib/game";
 import { gameOf, locationKinds } from "@/lib/games";
-import { FIGHT_DIFFICULTIES, type FightDifficulty } from "@/lib/leveling";
+import { FIGHT_DIFFICULTIES } from "@/lib/leveling";
+import type { FightDifficulty } from "@/lib/rewards";
 import { recordFight } from "@/lib/leveling.functions";
 
 type Result = { error: { message: string } | null };
@@ -271,6 +272,8 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
   const fought = useServerFn(recordFight);
   const [amount, setAmount] = useState(5);
   const [difficulty, setDifficulty] = useState<FightDifficulty>("even");
+  /** The Dungeon Master's own amount for this fight; empty uses the amount set for its difficulty. */
+  const [ownAmount, setOwnAmount] = useState("");
   const list = combatants.data ?? [];
   const byId = new Map(characters.map((c) => [c.id, c]));
   const inFight = new Set(list.map((c) => c.character_id));
@@ -303,7 +306,8 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
     const fighters = list.flatMap((c) => (c.character_id ? [c.character_id] : []));
     if (fighters.length > 0) {
       try {
-        const res = await fought({ data: { characterIds: fighters, difficulty } });
+        const res = await fought({ data: { characterIds: fighters, difficulty, ...(Number(ownAmount) >= 1 ? { amount: Math.floor(Number(ownAmount)) } : {}) } });
+        setOwnAmount("");
         if (res.recorded > 0) toast.success(`Fight recorded for ${res.recorded} character${res.recorded === 1 ? "" : "s"}.`);
         await queryClient.invalidateQueries({ queryKey: ["campaign-characters", campaignId] });
       } catch {
@@ -360,6 +364,7 @@ export function CombatPanel({ campaign, characters, isDm }: { campaign: Campaign
                   </option>
                 ))}
               </select>
+              <input type="number" min={1} aria-label="Own reward amount for this fight" placeholder="or own amount" value={ownAmount} onChange={(e) => setOwnAmount(e.target.value)} className="field w-32 tabular-nums" />
               <Button variant="outline" onClick={() => void endCombat()}>
                 End combat
               </Button>

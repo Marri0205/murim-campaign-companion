@@ -1,0 +1,80 @@
+import { Plus, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
+
+import { Button } from "@/components/ui/button";
+import { FIGHT_DIFFICULTIES } from "@/lib/leveling";
+import { ACTION_KEYS, MAX_AWARD, MAX_DEEDS, toRewards, type Deed, type Rewards } from "@/lib/rewards";
+
+const ACTION_LABELS = { explore: "Exploring", technique: "Using an ability", equip: "Equipping gear" } as const;
+
+/**
+ * The basic amounts each kind of fight, action and deed gives, in the game's own unit. An empty fight box keeps
+ * the game's usual amount. Saved by whoever owns the amounts: the Dungeon Master for a campaign, the player otherwise.
+ */
+export function RewardsEditor({ value, unit, theme, onSave }: { value: Rewards; unit: string; theme: string; onSave: (next: Rewards) => Promise<void> | void }) {
+  const [deeds, setDeeds] = useState<Deed[]>(value.deeds);
+  const usual = (d: (typeof FIGHT_DIFFICULTIES)[number]) => (theme === "dragonball" ? `${Math.round(d.rate * 100)}% of power level` : `usual: ${d.exp}`);
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const fights = Object.fromEntries(FIGHT_DIFFICULTIES.map((d) => [d.key, String(f.get(`fight-${d.key}`) ?? "").trim() === "" ? null : f.get(`fight-${d.key}`)]));
+    const actions = Object.fromEntries(ACTION_KEYS.map((k) => [k, f.get(`action-${k}`)]));
+    const list = deeds.map((_, i) => ({ label: f.get(`deed-label-${i}`), amount: f.get(`deed-amount-${i}`) }));
+    void onSave(toRewards({ fights, actions, deeds: list }));
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-4" data-testid="rewards-editor">
+      <fieldset>
+        <legend className="text-xs uppercase tracking-wider text-muted-foreground">Fights ({unit})</legend>
+        <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {FIGHT_DIFFICULTIES.map((d) => (
+            <label key={d.key} className="block text-sm">
+              {d.label}
+              <input name={`fight-${d.key}`} type="number" min={0} max={MAX_AWARD} defaultValue={value.fights[d.key] ?? ""} placeholder={usual(d)} aria-label={`${d.label} fight amount`} className="field mt-1 tabular-nums" />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="text-xs uppercase tracking-wider text-muted-foreground">Actions ({unit})</legend>
+        <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {ACTION_KEYS.map((k) => (
+            <label key={k} className="block text-sm">
+              {ACTION_LABELS[k]}
+              <input name={`action-${k}`} type="number" min={0} max={MAX_AWARD} defaultValue={value.actions[k]} aria-label={`${ACTION_LABELS[k]} amount`} className="field mt-1 tabular-nums" />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="text-xs uppercase tracking-wider text-muted-foreground">Other deeds ({unit})</legend>
+        <ul className="mt-1 space-y-2">
+          {deeds.map((d, i) => (
+            <li key={`${i}-${deeds.length}`} className="grid grid-cols-[minmax(0,1fr)_6rem_auto] gap-2">
+              <input name={`deed-label-${i}`} required maxLength={60} defaultValue={d.label} aria-label="Deed" placeholder="What it is for" className="field" />
+              <input name={`deed-amount-${i}`} type="number" min={1} max={MAX_AWARD} defaultValue={d.amount} aria-label="Deed amount" className="field tabular-nums" />
+              <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${d.label || "deed"}`} onClick={(e) => {
+                // Keep what was typed in the other rows.
+                const f = new FormData(e.currentTarget.form ?? undefined);
+                setDeeds(deeds.flatMap((_, j) => (j === i ? [] : [{ label: String(f.get(`deed-label-${j}`) ?? ""), amount: Number(f.get(`deed-amount-${j}`)) || 1 }])));
+              }}>
+                <X />
+              </Button>
+            </li>
+          ))}
+        </ul>
+        {deeds.length < MAX_DEEDS ? (
+          <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={(e) => {
+            const f = new FormData(e.currentTarget.form ?? undefined);
+            setDeeds([...deeds.map((_, j) => ({ label: String(f.get(`deed-label-${j}`) ?? ""), amount: Number(f.get(`deed-amount-${j}`)) || 1 })), { label: "", amount: 5 }]);
+          }}>
+            <Plus /> Add a deed
+          </Button>
+        ) : null}
+      </fieldset>
+      <Button type="submit">Save amounts</Button>
+    </form>
+  );
+}

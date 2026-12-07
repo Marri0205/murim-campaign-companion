@@ -170,6 +170,24 @@ describe("levelling up", () => {
     expect(afterFight("murim", base, "deadly").growth).toMatchObject({ exp: 10, fights: 1, log: [{ what: "Deadly fight", amount: 10, unit: "EXP" }] });
   });
 
+  it("uses the amounts that were set instead of the usual ones, and the Dungeon Master's own amount for one fight", async () => {
+    const { afterFight, fightGain } = await import("@/lib/leveling");
+    const { toRewards } = await import("@/lib/rewards");
+    const base = { realm: 1, stage: 1, power: 1000, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };
+    const rewards = toRewards({ fights: { hard: 40, easy: "x" }, actions: { explore: 7 }, deeds: [{ label: "Saved a village", amount: 50 }, { label: "", amount: 1 }] });
+    expect(rewards.fights).toMatchObject({ hard: 40, easy: null });
+    expect(rewards.actions).toEqual({ explore: 7, technique: 1, equip: 1 });
+    expect(rewards.deeds).toEqual([{ label: "Saved a village", amount: 50 }]);
+    expect(toRewards(null).deeds.length).toBe(4);
+    expect(fightGain("murim", base, "hard", rewards)).toBe(40);
+    expect(fightGain("murim", base, "easy", rewards)).toBe(1);
+    expect(fightGain("dragonball", base, "hard", rewards)).toBe(40);
+    expect(fightGain("dragonball", base, "even", rewards)).toBe(100);
+    expect(afterFight("onepiece", base, "hard", "", { rewards }).growth.exp).toBe(40);
+    expect(afterFight("onepiece", base, "hard", "", { amount: 300 }).growth).toMatchObject({ exp: 300, log: [{ amount: 300 }] });
+    expect(afterFight("dragonball", base, "easy", "", { amount: 5000 }).power).toBe(6000);
+  });
+
   it("counts other deeds toward the next level in every game", async () => {
     const { afterDeed, levelPlan } = await import("@/lib/leveling");
     const base = { realm: 1, stage: 1, power: 90, hp: 20, max_hp: 20, ki: 10, max_ki: 10, level: 1, growth: { exp: 0 } };

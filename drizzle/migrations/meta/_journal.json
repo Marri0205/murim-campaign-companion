@@ -176,6 +176,13 @@
       "when": 1796606747054,
       "tag": "0024_picture_moderation_and_bans",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796607835602,
+      "tag": "0025_campaign_rewards",
+      "breakpoints": true
     }
   ]
 }

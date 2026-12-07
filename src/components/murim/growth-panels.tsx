@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
 import { Button } from "@/components/ui/button";
+import { useRewards } from "@/hooks/use-rewards";
 import { themeOf, type SheetRules } from "@/hooks/use-systems";
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
@@ -25,7 +26,6 @@ import {
   trainedBonus,
 } from "@/lib/game";
 import {
-  EXP_FOR,
   INSIGHT_NEEDED,
   MAX_REPS,
   TRAINING_KINDS,
@@ -223,6 +223,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
   const levelsByPower = rules.power.kind === "power-level" || rules.power.kind === "upgrades";
   const insight = insightBonus(c, rules);
   const unit = gainUnit(themeOf(rules));
+  const rewards = useRewards(c);
 
   const train = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -255,8 +256,8 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
         </p>
         {canEdit ? (
           <div className="mt-3">
-            <Button variant="secondary" onClick={() => void write(logGain(addExp(g, EXP_FOR.explore), "Explored", EXP_FOR.explore, unit, new Date().toISOString()))}>
-              Explored (+{EXP_FOR.explore})
+            <Button variant="secondary" onClick={() => void write(logGain(addExp(g, rewards.actions.explore), "Explored", rewards.actions.explore, unit, new Date().toISOString()))}>
+              Explored (+{rewards.actions.explore})
             </Button>
           </div>
         ) : null}
@@ -264,7 +265,7 @@ export function TrainingTab({ c, save, canEdit, canEditCore, rules }: Props) {
           {levelsByPower
             ? `This is added to the ${rules.power.title.toLowerCase()} and is never taken away by levelling up. It comes slowly from`
             : "EXP comes slowly from everything:"}{" "}
-          training, fighting (in the Fighting tab), exploring, other deeds, using an ability (+{EXP_FOR.technique}) or equipping gear (+{EXP_FOR.equip}).
+          training, fighting (in the Fighting tab), exploring, other deeds, using an ability (+{rewards.actions.technique}) or equipping gear (+{rewards.actions.equip}).
         </p>
       </Panel>
 

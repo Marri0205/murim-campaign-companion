@@ -1,0 +1,61 @@
+// The basic amounts fights, actions and other deeds give. Nothing here is fixed: the Dungeon Master sets them for
+// a campaign, a player for a character that is in no campaign. Pure functions only.
+
+export const DIFFICULTY_KEYS = ["easy", "even", "hard", "deadly", "legendary"] as const;
+export type FightDifficulty = (typeof DIFFICULTY_KEYS)[number];
+export const ACTION_KEYS = ["explore", "technique", "equip"] as const;
+export type ActionKey = (typeof ACTION_KEYS)[number];
+export type Deed = { label: string; amount: number };
+
+/** The most one reward can give. */
+export const MAX_AWARD = 1_000_000;
+export const MAX_DEEDS = 12;
+
+/** What things give until someone sets their own amounts. */
+export const USUAL_ACTIONS: Record<ActionKey, number> = { explore: 1, technique: 1, equip: 1 };
+export const USUAL_DEEDS: readonly Deed[] = [
+  { label: "Finished a quest", amount: 10 },
+  { label: "Made a discovery", amount: 5 },
+  { label: "Solved a problem", amount: 3 },
+  { label: "Reached a milestone", amount: 25 },
+];
+
+export type Rewards = {
+  /** Amount for each kind of fight; null means the game's usual amount. */
+  fights: Record<FightDifficulty, number | null>;
+  /** Small things a character does by themselves: exploring, using an ability, equipping gear. */
+  actions: Record<ActionKey, number>;
+  /** Ready-made rewards for anything else. */
+  deeds: Deed[];
+};
+
+const amount = (v: unknown, min: number) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= min ? Math.min(n, MAX_AWARD) : null;
+};
+
+/** Read saved amounts, dropping anything malformed; whatever is missing falls back to the usual amount. */
+export function toRewards(raw: unknown): Rewards {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const part = (key: string) => (o[key] && typeof o[key] === "object" ? (o[key] as Record<string, unknown>) : {});
+  const f = part("fights");
+  const a = part("actions");
+  const deeds = Array.isArray(o["deeds"])
+    ? o["deeds"].flatMap((d: unknown) => {
+        if (!d || typeof d !== "object") return [];
+        const x = d as Record<string, unknown>;
+        const label = typeof x["label"] === "string" ? x["label"].trim().slice(0, 60) : "";
+        const n = amount(x["amount"], 1);
+        return label && n !== null ? [{ label, amount: n }] : [];
+      }).slice(0, MAX_DEEDS)
+    : null;
+  return {
+    fights: { easy: amount(f["easy"], 0), even: amount(f["even"], 0), hard: amount(f["hard"], 0), deadly: amount(f["deadly"], 0), legendary: amount(f["legendary"], 0) },
+    actions: {
+      explore: amount(a["explore"], 0) ?? USUAL_ACTIONS.explore,
+      technique: amount(a["technique"], 0) ?? USUAL_ACTIONS.technique,
+      equip: amount(a["equip"], 0) ?? USUAL_ACTIONS.equip,
+    },
+    deeds: deeds ?? USUAL_DEEDS.map((d) => ({ ...d })),
+  };
+}

@@ -1,6 +1,7 @@
 // How a character grows by doing things: practice builds a mastery, play gives EXP, and in a cultivation
 // world a mastery practised with an intent can be comprehended into a new technique. Pure functions only.
 import type { Technique } from "@/lib/game";
+import { toRewards, type Rewards } from "@/lib/rewards";
 
 export type Mastery = {
   id: string;
@@ -43,6 +44,8 @@ export type Growth = {
   fights: number;
   /** The most recent gains, newest first. */
   log: Gain[];
+  /** The basic amounts its player set, used while the character is in no campaign (a campaign has its own). */
+  rewards: Rewards;
   /** Plain level, for games that have no ranking of their own to level through. Starts at 1. */
   level: number;
   ideals: string;
@@ -53,8 +56,6 @@ export type Growth = {
 
 export const MAX_EXP = 1_000_000_000;
 export const MAX_REPS = 10_000_000;
-/** EXP comes slowly, whatever the character does. */
-export const EXP_FOR = { fight: 2, explore: 1, technique: 1, equip: 1 } as const;
 /** The Insight bonus needed to comprehend a technique from a mastered practice. */
 export const INSIGHT_NEEDED = 5;
 
@@ -72,6 +73,7 @@ export function toGrowth(raw: unknown): Growth {
   return {
     exp: Math.round(num(o["exp"], MAX_EXP)),
     fights: Math.round(num(o["fights"], 1e9)),
+    rewards: toRewards(o["rewards"]),
     log: (Array.isArray(o["log"]) ? o["log"] : []).flatMap((e: unknown) => {
       if (!e || typeof e !== "object") return [];
       const x = e as Record<string, unknown>;
