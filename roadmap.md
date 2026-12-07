@@ -86,3 +86,6 @@
 - [ ] Player-added progress in a campaign waits for Dungeon Master approval: 60 minutes, then it goes back; Dungeon Master reminded every 5 minutes; level-up is the Dungeon Master's; notice when enough is reached
 - [ ] Critical hits (natural 20 by default, Dungeon Master can change): maximum damage plus the roll; big mastery boost on a critical; mastered things do a little more damage; amounts editor in the Training tab
 - [ ] Armor and tools move under the Weapons tab; equipped armor adds to AC; temporary AC spot (Murim, Dragon Ball, One Piece techniques)
+- [ ] Owner's picture IMG_4354 (uploaded 7 Dec) to keep in mind for the weapons and abilities screens — not looked at yet, credits ran out
+- [ ] NPC abilities: attack button with criticals — not built yet
+- [ ] Tests for approvals, criticals and armor; try all three in the preview; update Help page, memory and AGENTS.md

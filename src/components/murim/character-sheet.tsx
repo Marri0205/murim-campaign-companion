@@ -24,7 +24,10 @@ import { HAKI_TYPES, VEHICLE_SPEED, allowsTempAc, altModeName, combatNumbers, ro
 import type { Character, CharacterPatch } from "@/lib/data";
 import {
   MAX_HP_CAP,
+  MAX_ITEM_AC,
   MAX_KI_CAP,
+  MAX_TEMP_AC,
+  armorBonus,
   MAX_PRESTIGE,
   prestigeLabel,
   NAMELESS_TITLE,
