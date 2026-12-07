@@ -360,12 +360,6 @@ export function MapPanel({
   const marks = new Map<string, string>();
   if (isDm) for (const s of secretList) marks.set(`${s.x},${s.y}`, s.title);
   else for (const d of found) marks.set(`${d.x},${d.y}`, d.title);
-  const myShadows = myCharacters.flatMap((c) =>
-    c.shadows
-      .filter((s) => s.summoned && !list.some((t) => t.kind === "summon" && t.owner_character_id === c.id && t.name === s.name))
-      .map((s) => ({ ownerId: c.id, name: s.name })),
-  );
-
   return (
     <Panel
       title={map.data?.name ?? "Map"}
@@ -604,16 +598,6 @@ export function MapPanel({
 
       {myCharacters.length > 0 ? (
         <div className="mt-3 space-y-2">
-          {myShadows.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs uppercase tracking-wider text-muted-foreground">Summoned shadows</span>
-              {myShadows.map((s) => (
-                <Button key={`${s.ownerId}-${s.name}`} size="sm" variant="outline" onClick={() => void placeCompanion(s.ownerId, "summon", s.name)}>
-                  {s.name}
-                </Button>
-              ))}
-            </div>
-          ) : null}
           <form onSubmit={addCompanion} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
             <input name="name" required maxLength={40} aria-label="Mount or summon name" placeholder="Add a mount or summon, e.g. Black Wind" className="field" />
             <select name="kind" aria-label="Mount or summon" className="field sm:w-32">

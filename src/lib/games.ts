@@ -1,7 +1,7 @@
 // The games built into DND Plus. Each has a look (tokens under [data-game] in src/styles.css)
 // and, except Murim, a built-in row in game_systems carrying its stats, bars and ranks.
 export const GAMES = [
-  { theme: "murim", label: "Murim", glyph: "影", tagline: "Assassins, cultivation realms and shadow armies." },
+  { theme: "murim", label: "Murim", glyph: "影", tagline: "Assassins, sects and twelve cultivation realms." },
   { theme: "onepiece", label: "One Piece", glyph: "☠", tagline: "Pirate crews, Devil Fruits and Haki on the Grand Line." },
   { theme: "dragonball", label: "Dragon Ball", glyph: "★", tagline: "Power levels, transformations and Ki blasts." },
   { theme: "transformers", label: "Transformers", glyph: "⬢", tagline: "Robots in disguise fighting for Energon." },
@@ -23,7 +23,7 @@ export function fitsCampaign(character: { system_id: string | null }, campaign: 
 export function gameOf(systemId: string | null, systems: readonly GameRow[] | undefined): GameChoice {
   if (!systemId) return { value: MURIM_VALUE, label: GAMES[0].label, theme: GAMES[0].theme };
   const s = systems?.find((x) => x.id === systemId);
-  return { value: systemId, label: s?.name ?? "Custom game", theme: s?.theme ?? "custom" };
+  return { value: systemId, label: s?.name ?? "Custom game", theme: s?.is_builtin ? s.theme : "custom" };
 }
 
 /** Games a Dungeon Master may run a campaign in: the built-in ones, their own, and public ones. */
@@ -38,3 +38,18 @@ export function campaignGameChoices(systems: readonly GameRow[] | undefined, use
     .map((s) => ({ value: s.id, label: s.owner_id === userId ? `${s.name} (your game)` : `${s.name} (public game)`, theme: "custom" }));
   return [{ value: MURIM_VALUE, label: GAMES[0].label, theme: GAMES[0].theme }, ...builtin, ...custom];
 }
+
+export type CurrencyKey = "gold" | "silver" | "copper" | "spirit_stones";
+const MONEY: Record<string, [CurrencyKey, string][]> = {
+  murim: [["gold", "Gold taels"], ["silver", "Silver taels"], ["copper", "Copper coins"], ["spirit_stones", "Spirit stones"]],
+  onepiece: [["gold", "Berries"]],
+  dragonball: [["gold", "Zeni"]],
+  transformers: [["gold", "Shanix"]],
+  dnd5e: [["spirit_stones", "Platinum pieces"], ["gold", "Gold pieces"], ["silver", "Silver pieces"], ["copper", "Copper pieces"]],
+};
+/** The money a game uses, so one world's coins never show in another. A custom game gets plain coins. */
+export function currenciesFor(theme: string | null | undefined): [CurrencyKey, string][] {
+  return MONEY[theme ?? "murim"] ?? [["gold", "Gold"], ["silver", "Silver"], ["copper", "Copper"]];
+}
+/** Only Murim speaks of spiritual treasures. */
+export const treasureLabel = (theme: string | null | undefined) => ((theme ?? "murim") === "murim" ? "Spiritual treasure" : "Treasure");

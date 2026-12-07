@@ -49,8 +49,8 @@ export const MARTIAL_PATHS = [
     orthodox: "Night Warden",
     demonic: "Blood Shade",
     hanzi: "影",
-    description: "Strikes from darkness and binds the fallen as shadows.",
-    starter: { name: "Silent Step Strike", description: "Vanish and strike from the target's shadow.", kiCost: 3, damage: "2d6" },
+    description: "Strikes unseen from the dark and is gone before the body falls.",
+    starter: { name: "Silent Step Strike", description: "Vanish and strike from the target's blind side.", kiCost: 3, damage: "2d6" },
   },
   {
     key: "sword",
@@ -428,3 +428,18 @@ export function keepsGamePublic(status: string) {
   return status === "active" || status === "trialing" || status === "past_due";
 }
 
+
+/** Prestige: how widely strangers know, revere and admire a character. The same stat in every game. */
+export const MAX_PRESTIGE = 1_000_000;
+const PRESTIGE_TIERS = [
+  [100_000, "Living legend: revered wherever people gather"],
+  [10_000, "Famous: admired across the world"],
+  [1_000, "Renowned: strangers know the name"],
+  [100, "Known: talked about in the region"],
+  [10, "Rumoured: a few have heard the name"],
+  [0, "Unknown: nobody has heard of them"],
+] as const;
+export function prestigeLabel(prestige: number) {
+  const p = clamp(Math.floor(Number(prestige) || 0), 0, MAX_PRESTIGE);
+  return PRESTIGE_TIERS.find(([min]) => p >= min)?.[1] ?? "Unknown: nobody has heard of them";
+}

@@ -23,7 +23,7 @@ export function Panel({
         <header className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-border pb-3">
           <h2 className="min-w-0 text-sm font-semibold uppercase tracking-[0.1em] text-gold sm:tracking-[0.18em]">
             {hanzi ? (
-              <span aria-hidden="true" className="mr-2 font-hanzi text-lg tracking-normal text-crimson">
+              <span aria-hidden="true" className="murim-glyph mr-2 font-hanzi text-lg tracking-normal text-crimson">
                 {hanzi}
               </span>
             ) : null}

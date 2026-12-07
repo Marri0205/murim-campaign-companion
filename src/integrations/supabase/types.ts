@@ -237,6 +237,7 @@ export type Database = {
           name: string
           owner_id: string
           power: number
+          prestige: number
           proficiencies: NonNullable<Json>
           race: string
           realm: number
@@ -284,6 +285,7 @@ export type Database = {
           name: string
           owner_id: string
           power?: number
+          prestige?: number
           proficiencies?: NonNullable<Json>
           race?: string
           realm?: number
@@ -330,6 +332,7 @@ export type Database = {
           name?: string
           owner_id?: string
           power?: number
+          prestige?: number
           proficiencies?: NonNullable<Json>
           race?: string
           realm?: number

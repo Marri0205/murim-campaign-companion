@@ -70,3 +70,51 @@ describe("spell numbers", () => {
     expect(spellNumbers(stats, 2)).toEqual({ stat: "Wisdom", attack: 4, dc: 12 });
   });
 });
+
+describe("levelling up", () => {
+  it("slows mastery at every 25% reached", async () => {
+    const { masteryAfter } = await import("@/lib/growth");
+    expect(masteryAfter(0, 10)).toBe(10);
+    expect(masteryAfter(25, 10)).toBe(30);
+    expect(masteryAfter(50, 10)).toBe(52.5);
+    expect(masteryAfter(75, 8)).toBe(76);
+    expect(masteryAfter(20, 15)).toBe(30);
+    expect(masteryAfter(99, 1000)).toBe(100);
+  });
+
+  it("asks for significantly more EXP at each level", async () => {
+    const { expToNextLevel, levelPlan } = await import("@/lib/leveling");
+    expect(expToNextLevel(1)).toBe(100);
+    expect(expToNextLevel(2)).toBe(150);
+    expect(expToNextLevel(10)).toBeGreaterThan(expToNextLevel(9) * 1.4);
+    const base = { realm: 1, stage: 1, power: 1, hp: 20, max_hp: 20, ki: 10, max_ki: 10 };
+    expect(levelPlan("onepiece", { ...base, growth: { exp: 99 } }).patch).toBeNull();
+    const up = levelPlan("onepiece", { ...base, growth: { exp: 120 } }, 1).patch;
+    expect(up?.growth.level).toBe(2);
+    expect(up?.growth.exp).toBe(20);
+    expect(up?.max_hp).toBe(26);
+    expect(up?.realm).toBeUndefined();
+    expect(levelPlan("dnd5e", { ...base, power: 20, growth: { exp: 1e9 } }).next).toBeNull();
+    expect(levelPlan("dnd5e", { ...base, power: 3, growth: { exp: 1e6 } }).patch?.power).toBe(4);
+  });
+
+  it("cultivates in Murim only: 12 realms of Early, Middle, Late and Peak, each stage harder", async () => {
+    const { cultivationCost, levelPlan } = await import("@/lib/leveling");
+    let last = 0;
+    let steps = 0;
+    for (let realm = 1; realm <= 12; realm++)
+      for (let stage = 1; stage <= 4; stage++) {
+        const cost = cultivationCost(realm, stage);
+        expect(cost).toBeGreaterThan(last);
+        last = cost;
+        steps++;
+      }
+    expect(steps).toBe(48);
+    expect(cultivationCost(2, 1)).toBe(cultivationCost(1, 1) * 3);
+    const base = { power: 0, hp: 20, max_hp: 20, ki: 10, max_ki: 10, growth: { exp: 1e9 } };
+    expect(levelPlan("murim", { ...base, realm: 1, stage: 1 }).patch).toMatchObject({ realm: 1, stage: 2 });
+    expect(levelPlan("murim", { ...base, realm: 1, stage: 4 }).patch).toMatchObject({ realm: 2, stage: 1 });
+    expect(levelPlan("murim", { ...base, realm: 12, stage: 4 }).next).toBeNull();
+    expect(levelPlan(null, { ...base, realm: 1, stage: 1, growth: { exp: 99 } }).ready).toBe(false);
+  });
+});

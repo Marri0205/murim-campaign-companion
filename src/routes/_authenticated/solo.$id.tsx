@@ -45,7 +45,7 @@ function SoloAdventure() {
   const { data: saved } = useSuspenseQuery(soloQuery(id));
   const systems = useSystems();
   const rules = rulesFor(character, systems);
-  useGameTheme(rules.system?.theme);
+  useGameTheme(rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim");
   const turn = useServerFn(soloTurn);
   const access = useSoloAccess();
   const locked = !access.loading && !access.allowed;

@@ -4,7 +4,8 @@ import { useEffect } from "react";
 export function useGameTheme(theme: string | null | undefined) {
   useEffect(() => {
     const root = document.documentElement;
-    if (!theme || theme === "murim" || theme === "custom") return;
+    // Custom games keep the default colours but are still marked, so Murim-only glyphs can hide.
+    if (!theme || theme === "murim") return;
     root.dataset["game"] = theme;
     return () => {
       delete root.dataset["game"];

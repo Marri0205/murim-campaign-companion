@@ -1,5 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Trash2, X } from "lucide-react";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { EmptyNote, Meter, Panel } from "@/components/murim/bits";
@@ -35,7 +37,9 @@ import {
   type Growth,
   type TrainingKind,
 } from "@/lib/growth";
-import { spellNumbers } from "@/lib/power";
+import { levelPlan } from "@/lib/leveling";
+import { levelUp } from "@/lib/leveling.functions";
+import { roleScore, spellNumbers } from "@/lib/power";
 
 type Save = (patch: CharacterPatch) => Promise<void>;
 type Props = { c: Character; save: Save; canEdit: boolean; canEditCore: boolean; rules: SheetRules };
@@ -119,6 +123,61 @@ function insightBonus(c: Character, rules: SheetRules) {
   return checkSpec({ score: stat.value, statKey: skill.ability, proficiency: trainedBonus(level, rules.power.proficiency), mode: "normal", load }).modifier;
 }
 
+/** Level in most games, cultivation in Murim: what the next step costs in EXP and the button that takes it. */
+function LevelPanel({ c, canEdit, rules }: Pick<Props, "c" | "canEdit" | "rules">) {
+  const queryClient = useQueryClient();
+  const raise = useServerFn(levelUp);
+  const [busy, setBusy] = useState(false);
+  const theme = rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim";
+  const plan = levelPlan(theme, c, Math.floor((roleScore(rules.stats, "constitution") - 10) / 2));
+  const verb = plan.title === "Cultivation" ? "Break through" : "Level up";
+  const go = async () => {
+    setBusy(true);
+    try {
+      const res = await raise({ data: { characterId: c.id } });
+      if (res.ok) toast.success(`${verb}: ${res.now}`);
+      else toast.error(res.error);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["character", c.id] }),
+        queryClient.invalidateQueries({ queryKey: ["campaign-characters"] }),
+      ]);
+    } catch {
+      toast.error("The level-up could not be saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title={plan.title} hanzi="境" className="lg:col-span-2">
+      <p className="font-display text-2xl text-gold" data-testid="level-now">{plan.now}</p>
+      {plan.next ? (
+        <>
+          <div className="mt-3">
+            <Meter label={`EXP toward ${plan.next}`} tone="gold" value={Math.min(plan.exp, plan.cost)} max={plan.cost} />
+          </div>
+          <p className="mt-2 text-sm tabular-nums text-muted-foreground" data-testid="level-cost">
+            {plan.exp.toLocaleString("en-US")} / {plan.cost.toLocaleString("en-US")} EXP needed for <span className="text-foreground">{plan.next}</span>
+          </p>
+          {canEdit ? (
+            <Button className="mt-3" disabled={!plan.ready || busy} onClick={() => void go()}>
+              {verb}
+            </Button>
+          ) : null}
+          <p className="mt-2 text-xs text-muted-foreground">
+            {plan.gives}{" "}
+            {plan.title === "Cultivation"
+              ? "Twelve realms, each with Early, Middle, Late and Peak: every stage costs more EXP than the last and every realm three times the realm before."
+              : "Each level costs half as much EXP again as the one before."}{" "}
+            The EXP is spent when you advance.
+          </p>
+        </>
+      ) : (
+        <p className="mt-2 text-sm text-muted-foreground">The highest {plan.title === "Cultivation" ? "realm" : "level"} has been reached.</p>
+      )}
+    </Panel>
+  );
+}
+
 export function TrainingTab({ c, save, canEdit, rules }: Props) {
   const g = toGrowth(c.growth);
   const write = (growth: Growth, extra: CharacterPatch = {}) => save({ ...extra, growth });
@@ -148,6 +207,7 @@ export function TrainingTab({ c, save, canEdit, rules }: Props) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <LevelPanel c={c} canEdit={canEdit} rules={rules} />
       <Panel title="Experience" hanzi="驗">
         <p className="font-display text-4xl tabular-nums text-gold" data-testid="exp">
           {g.exp.toLocaleString()} <span className="text-base text-muted-foreground">EXP</span>
@@ -192,7 +252,7 @@ export function TrainingTab({ c, save, canEdit, rules }: Props) {
           </form>
         ) : null}
         <p className="mt-2 text-xs text-muted-foreground">
-          Repeating an action builds a mastery in it, faster with an intent behind it. Equipping a weapon or using an ability also raises its mastery.
+          Repeating an action builds a mastery in it, faster with an intent behind it. It gets harder as it grows: gains are halved past 25%, halved again past 50% and again past 75%. Equipping a weapon or using an ability also raises its mastery.
           {cultivation
             ? ` At 100% mastery, a practice done with intent can be comprehended into a new technique if Insight is +${INSIGHT_NEEDED} or higher (yours is ${formatMod(insight)}).`
             : " Comprehending a new technique from practice belongs to cultivation worlds only."}{" "}

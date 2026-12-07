@@ -90,7 +90,7 @@ function AuthPage() {
           <span className="font-display text-lg text-gilded">DND Plus</span>
         </Link>
         <h1 className="mt-6 text-2xl">
-          {mode === "signin" ? "Return to the shadows" : mode === "signup" ? "Swear your oath" : "Reset your password"}
+          {mode === "signin" ? "Return to the table" : mode === "signup" ? "Swear your oath" : "Reset your password"}
         </h1>
 
         <form onSubmit={submit} className="mt-5 space-y-3">

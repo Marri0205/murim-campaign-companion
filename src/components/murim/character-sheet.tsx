@@ -11,6 +11,7 @@ import { Slider } from "@/components/ui/slider";
 import { formatHeight, raceIsOpen, racesFor } from "@/lib/races";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { currenciesFor, treasureLabel } from "@/lib/games";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
 import { rulesFor, useSystems, type SheetRules } from "@/hooks/use-systems";
 import { DEVIL_FRUITS, withDevilFruit } from "@/lib/devil-fruits";
@@ -19,9 +20,10 @@ import type { Character, CharacterPatch } from "@/lib/data";
 import {
   MAX_HP_CAP,
   MAX_KI_CAP,
+  MAX_PRESTIGE,
+  prestigeLabel,
   NAMELESS_TITLE,
   REALMS,
-  SHADOW_RANKS,
   STAGES,
   SKILLS,
   abilityMod,
@@ -51,7 +53,6 @@ import {
   type FactionRep,
   type Item,
   type ItemKind,
-  type Shadow,
   type Technique,
 } from "@/lib/game";
 
@@ -521,7 +522,6 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
           {(
             [
               ["fighting_mastery", "Fighting mastery", "gold"],
-              ["shadow_mastery", "Shadow mastery", "violet"],
             ] as const
           ).map(([key, label, tone]) => (
             <div key={key} className="space-y-1.5">
@@ -548,6 +548,22 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
         ) : null}
       </Panel>
 
+      <Panel title="Prestige" hanzi="望">
+        <p className="font-display text-3xl tabular-nums text-gold" data-testid="prestige">
+          {Number(c.prestige).toLocaleString("en-US")}
+        </p>
+        <p className="text-sm text-foreground">{prestigeLabel(c.prestige)}</p>
+        {canEditCore ? (
+          <label className="mt-3 block text-xs uppercase tracking-wider text-muted-foreground">
+            Prestige
+            <NumField label="Prestige" value={c.prestige} min={0} max={MAX_PRESTIGE} onCommit={(v) => void save({ prestige: v })} className="mt-1 w-full" />
+          </label>
+        ) : null}
+        <p className="mt-2 text-xs text-muted-foreground">
+          How widely strangers know, revere and admire this character. It is earned in play and is the same stat in every game.
+        </p>
+      </Panel>
+
       <CombatPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
 
       <AbilitiesPanel c={c} save={save} canEdit={canEdit} canEditCore={canEditCore} rules={rules} />
@@ -560,7 +576,7 @@ function CoreTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
           </label>
           <label className="block text-xs uppercase tracking-wider text-muted-foreground">
             Title
-            <EditableText label="Title" value={c.title} disabled={!canEdit} onCommit={(title) => void save({ title })} className="mt-1" placeholder="e.g. The Midnight Blade" />
+            <EditableText label="Title" value={c.title} disabled={!canEdit} onCommit={(title) => void save({ title })} className="mt-1" placeholder={rules.system ? "A name earned in play" : "e.g. The Midnight Blade"} />
           </label>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
             <label className="block min-w-0 text-xs uppercase tracking-wider text-muted-foreground">
@@ -699,102 +715,13 @@ function TechniquesTab({ c, save, canEdit, userId, rules }: TabProps & { userId:
   );
 }
 
-function ShadowsTab({ c, save, canEdit }: TabProps) {
-  const summoned = c.shadows.filter((s) => s.summoned);
-  const power = summoned.reduce((sum, s) => sum + s.power, 0);
-
-  const toggle = (s: Shadow) => {
-    if (s.summoned) {
-      void save({ shadows: c.shadows.map((x) => (x.id === s.id ? { ...x, summoned: false } : x)) });
-      return;
-    }
-    const spent = spendKi(c.ki, s.kiCost);
-    if (!spent.ok) {
-      toast.error(`Not enough Ki to summon ${s.name}: it needs ${s.kiCost}, you have ${c.ki}.`);
-      return;
-    }
-    void save({ ki: spent.ki, shadows: c.shadows.map((x) => (x.id === s.id ? { ...x, summoned: true } : x)) });
-    toast.success(`Arise, ${s.name}.`, { description: `${s.kiCost} Ki spent` });
-  };
-
-  return (
-    <Panel title="Shadow army" hanzi="影" action={<span className="text-sm tabular-nums text-ki">Ki {c.ki.toLocaleString()}</span>}>
-      <dl className="mb-4 grid grid-cols-3 gap-2 text-center">
-        {[
-          ["Bound", c.shadows.length],
-          ["Summoned", summoned.length],
-          ["Field power", power],
-        ].map(([k, v]) => (
-          <div key={k} className="rounded-md border border-border bg-background/50 p-2">
-            <dt className="text-xs uppercase tracking-wider text-muted-foreground">{k}</dt>
-            <dd className="font-display text-xl text-gold tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {c.shadows.length === 0 ? <EmptyNote>No shadows bound. Extract one from a fallen foe.</EmptyNote> : null}
-      <ul className="grid gap-2 sm:grid-cols-2">
-        {c.shadows.map((s) => (
-          <li
-            key={s.id}
-            className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border p-3 ${s.summoned ? "border-violet bg-accent/40" : "border-border bg-background/50"}`}
-          >
-            <div className="min-w-0">
-              <p className="truncate font-display">{s.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {s.rank} · Power {s.power} · <span className="text-ki">{s.kiCost} Ki</span>
-              </p>
-              <p className="text-xs">{s.summoned ? <span className="text-violet">On the field</span> : "In the shadow"}</p>
-            </div>
-            {canEdit ? (
-              <div className="flex shrink-0 items-center gap-1">
-                <Button variant={s.summoned ? "outline" : "default"} onClick={() => toggle(s)}>
-                  {s.summoned ? "Dismiss" : "Summon"}
-                </Button>
-                <Button size="icon" variant="ghost" aria-label={`Release ${s.name}`} onClick={() => void save({ shadows: c.shadows.filter((x) => x.id !== s.id) })}>
-                  <Trash2 />
-                </Button>
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {canEdit ? (
-        <AddForm
-          label="Extract shadow"
-          onAdd={(f) => {
-            const name = text(f, "name");
-            if (!name) return;
-            void save({
-              shadows: [
-                ...c.shadows,
-                { id: newId(), name, rank: text(f, "rank") || "Soldier", power: clamp(num(f, "power"), 0, 999_999), kiCost: clamp(num(f, "kiCost"), 0, MAX_KI_CAP), summoned: false },
-              ],
-            });
-          }}
-        >
-          <input name="name" required aria-label="Shadow name" placeholder="Shadow name" className="field" />
-          <select name="rank" aria-label="Shadow rank" className="field">
-            {SHADOW_RANKS.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-          <input name="power" type="number" min={0} defaultValue={5} aria-label="Shadow power" className="field" />
-          <input name="kiCost" type="number" min={0} defaultValue={2} aria-label="Summon Ki cost" className="field" />
-        </AddForm>
-      ) : null}
-    </Panel>
-  );
-}
-
-const KIND_LABEL: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: "Spiritual treasures" };
-const CURRENCIES = [
-  ["gold", "Gold taels"],
-  ["silver", "Silver taels"],
-  ["copper", "Copper coins"],
-  ["spirit_stones", "Spirit stones"],
-] as const;
+/** The game a sheet belongs to: Murim, a built-in game's theme, or "custom". */
+const themeOf = (rules: SheetRules) => (rules.system ? (rules.system.is_builtin ? rules.system.theme : "custom") : "murim");
 
 function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
+  const theme = themeOf(rules);
+  const treasure = treasureLabel(theme);
+  const kindLabel: Record<ItemKind, string> = { item: "Inventory", equipment: "Equipment", treasure: `${treasure}s` };
   const weight = carriedWeight(c.inventory);
   const strength = rules.system ? 10 : c.strength;
   const bodyWeight = Number(c.body_weight);
@@ -806,7 +733,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
     <div className="space-y-4">
       <Panel title="Currency" hanzi="財">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {CURRENCIES.map(([key, label]) => (
+          {currenciesFor(theme).map(([key, label]) => (
             <label key={key} className="text-xs uppercase tracking-wider text-muted-foreground">
               {label}
               {canEditCore ? (
@@ -849,7 +776,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
       {(["equipment", "treasure", "item"] as const).map((kind) => {
         const items = c.inventory.filter((i) => i.kind === kind);
         return (
-          <Panel key={kind} title={KIND_LABEL[kind]}>
+          <Panel key={kind} title={kindLabel[kind]}>
             {items.length === 0 ? <EmptyNote>Nothing here yet.</EmptyNote> : null}
             <ul className="space-y-2">
               {items.map((i) => (
@@ -913,7 +840,7 @@ function InventoryTab({ c, save, canEdit, canEditCore, rules }: TabProps) {
             <select name="kind" aria-label="Item kind" className="field">
               <option value="item">Item</option>
               <option value="equipment">Equipment</option>
-              <option value="treasure">Spiritual treasure</option>
+              <option value="treasure">{treasure}</option>
             </select>
             <input name="qty" type="number" min={1} defaultValue={1} aria-label="Quantity" className="field" />
             <input name="weight" type="number" min={0} step="0.1" aria-label="Weight in pounds" placeholder="Weight (lb)" className="field" />
@@ -1081,7 +1008,7 @@ export function CharacterSheet({
           </p>
           {canEdit && !canEditCore ? (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Lock className="size-3 shrink-0" /> Statistics, realm, mastery and currency are set by your Dungeon Master.
+              <Lock className="size-3 shrink-0" /> Statistics, rank, Prestige and money are set by your Dungeon Master.
             </p>
           ) : null}
         </div>
@@ -1092,7 +1019,6 @@ export function CharacterSheet({
           <TabsTrigger value="core">Core</TabsTrigger>
           <TabsTrigger value="techniques">Spells</TabsTrigger>
           <TabsTrigger value="training">Training</TabsTrigger>
-          <TabsTrigger value="shadows">Shadows</TabsTrigger>
           <TabsTrigger value="inventory">Inventory</TabsTrigger>
           <TabsTrigger value="bonds">Bonds</TabsTrigger>
           <TabsTrigger value="dice">Dice</TabsTrigger>
@@ -1105,9 +1031,6 @@ export function CharacterSheet({
         </TabsContent>
         <TabsContent value="training">
           <TrainingTab {...props} />
-        </TabsContent>
-        <TabsContent value="shadows">
-          <ShadowsTab {...props} />
         </TabsContent>
         <TabsContent value="inventory">
           <InventoryTab {...props} />

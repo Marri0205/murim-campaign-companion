@@ -218,6 +218,11 @@
   .shadow-wisps::before, .animate-die-pop { animation: none; }
 }
 
+/* Chinese panel glyphs belong to Murim only. */
+:root[data-game] .murim-glyph {
+  display: none;
+}
+
 /* Each built-in game repaints the same tokens; set by useGameTheme on <html data-game>. */
 :root[data-game="onepiece"] {
   --background: oklch(0.13 0.035 245);

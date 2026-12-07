@@ -26,6 +26,8 @@ export type TrainingKind = (typeof TRAINING_KINDS)[number]["key"];
 
 export type Growth = {
   exp: number;
+  /** Plain level, for games that have no ranking of their own to level through. Starts at 1. */
+  level: number;
   ideals: string;
   masteries: Mastery[];
   /** Armor, weapons, tools and languages the character has become trained in through play. */
@@ -52,6 +54,7 @@ export function toGrowth(raw: unknown): Growth {
   const masteries = Array.isArray(o["masteries"]) ? o["masteries"] : [];
   return {
     exp: Math.round(num(o["exp"], MAX_EXP)),
+    level: Math.max(1, Math.round(num(o["level"], 1000))),
     ideals: typeof o["ideals"] === "string" ? o["ideals"].slice(0, 2000) : "",
     masteries: masteries.flatMap((m: unknown) => {
       if (!m || typeof m !== "object") return [];
@@ -68,6 +71,7 @@ export function toGrowth(raw: unknown): Growth {
 /**
  * Mastery gained from one session of practice. It grows with the number of repetitions but ever more slowly
  * (100 repetitions give 8%, 100,000 give 20%), and half as much again when the practice has a stated intent.
+ * That is the raw gain: `masteryAfter` then slows it at every 25% already reached.
  */
 export function practiceGain(reps: number, hasIntent: boolean) {
   const r = Math.min(MAX_REPS, Math.max(0, Math.floor(reps) || 0));
@@ -80,6 +84,24 @@ export function practiceExp(reps: number) {
   return r === 0 ? 0 : 1 + Math.floor(Math.log10(1 + r));
 }
 
+/** Mastery comes at full speed up to 25%, then half as fast for every further 25% reached. */
+export const MASTERY_STEP = 25;
+
+/** Where a mastery lands after a gain, slowed at 25%, 50% and 75%: the gain counts in full, then x1/2, x1/4, x1/8. */
+export function masteryAfter(current: number, gain: number) {
+  let p = Math.min(100, Math.max(0, current));
+  let left = Math.max(0, gain);
+  while (left > 1e-9 && p < 100) {
+    const tier = Math.min(3, Math.floor(p / MASTERY_STEP + 1e-9));
+    const rate = 1 / 2 ** tier;
+    const room = (tier + 1) * MASTERY_STEP - p;
+    const used = Math.min(left, room / rate);
+    p += used * rate;
+    left -= used;
+  }
+  return round1(Math.min(100, p));
+}
+
 export function addExp(g: Growth, amount: number): Growth {
   return { ...g, exp: Math.round(num(g.exp + amount, MAX_EXP)) };
 }
@@ -90,8 +112,8 @@ export function touchMastery(g: Growth, name: string, percent: number, exp: numb
   if (!clean) return g;
   const found = g.masteries.find((m) => sameName(m.name, clean));
   const next: Mastery = found
-    ? { ...found, percent: round1(Math.min(100, found.percent + percent)), reps: found.reps + reps, intent: intent.trim().slice(0, 120) || found.intent }
-    : { id: newId(), name: clean, intent: intent.trim().slice(0, 120), percent: round1(Math.min(100, percent)), reps, learned: false };
+    ? { ...found, percent: masteryAfter(found.percent, percent), reps: found.reps + reps, intent: intent.trim().slice(0, 120) || found.intent }
+    : { id: newId(), name: clean, intent: intent.trim().slice(0, 120), percent: masteryAfter(0, percent), reps, learned: false };
   return addExp({ ...g, masteries: found ? g.masteries.map((m) => (m.id === found.id ? next : m)) : [...g.masteries, next] }, exp);
 }
 

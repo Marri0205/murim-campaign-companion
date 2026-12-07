@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGameTheme } from "@/hooks/use-game-theme";
 import { useSystems } from "@/hooks/use-systems";
-import { campaignGameChoices, gameOf } from "@/lib/games";
+import { campaignGameChoices, currenciesFor, gameOf, treasureLabel } from "@/lib/games";
 import { useCampaignRealtime, useDmPopups } from "@/hooks/use-realtime";
 import { useUser } from "@/hooks/use-user";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,8 +40,9 @@ export const Route = createFileRoute("/_authenticated/dm/$id")({
   notFoundComponent: () => <RouteNotFound what="Campaign" />,
 });
 
-function Rewards({ campaignId, party }: { campaignId: string; party: Character[] }) {
+function Rewards({ campaignId, party, theme }: { campaignId: string; party: Character[]; theme: string }) {
   const queryClient = useQueryClient();
+  const money = currenciesFor(theme);
 
   const grant = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -57,9 +58,7 @@ function Rewards({ campaignId, party }: { campaignId: string; party: Character[]
       await Promise.all(
         targets.map((c) =>
           updateCharacter(c.id, {
-            gold: c.gold + n("gold"),
-            silver: c.silver + n("silver"),
-            spirit_stones: c.spirit_stones + n("spirit_stones"),
+            ...Object.fromEntries(money.map(([key]) => [key, c[key] + n(key)])),
             ...(itemName
               ? { inventory: [...c.inventory, { id: crypto.randomUUID(), name: itemName, kind, qty: 1, equipped: false, description: "Granted by the Dungeon Master", weight: Math.min(2000, Math.max(0, Number(f.get("weight")) || 0)) }] }
               : {}),
@@ -88,13 +87,7 @@ function Rewards({ campaignId, party }: { campaignId: string; party: Character[]
           ))}
         </select>
       </label>
-      {(
-        [
-          ["gold", "Gold taels"],
-          ["silver", "Silver taels"],
-          ["spirit_stones", "Spirit stones"],
-        ] as const
-      ).map(([key, label]) => (
+      {money.map(([key, label]) => (
         <label key={key} className="text-xs uppercase tracking-wider text-muted-foreground">
           {label}
           <input name={key} type="number" min={0} defaultValue={0} className="field mt-1 tabular-nums" />
@@ -102,14 +95,14 @@ function Rewards({ campaignId, party }: { campaignId: string; party: Character[]
       ))}
       <label className="text-xs uppercase tracking-wider text-muted-foreground sm:col-span-2">
         Item (optional)
-        <input name="item" placeholder="e.g. Blood Jade Dagger" className="field mt-1" />
+        <input name="item" placeholder="Name of the item" className="field mt-1" />
       </label>
       <label className="text-xs uppercase tracking-wider text-muted-foreground">
         Item kind
         <select name="kind" className="field mt-1">
           <option value="item">Item</option>
           <option value="equipment">Equipment</option>
-          <option value="treasure">Spiritual treasure</option>
+          <option value="treasure">{treasureLabel(theme)}</option>
         </select>
       </label>
       <label className="text-xs uppercase tracking-wider text-muted-foreground">
@@ -235,7 +228,7 @@ function DmDashboard() {
         </TabsContent>
         <TabsContent value="rewards">
           <Panel title="Grant rewards" hanzi="賞">
-            <Rewards campaignId={id} party={party} />
+            <Rewards campaignId={id} party={party} theme={game.theme} />
           </Panel>
         </TabsContent>
         <TabsContent value="missions">

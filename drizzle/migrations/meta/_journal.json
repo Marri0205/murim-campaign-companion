@@ -134,6 +134,13 @@
       "when": 1796603119033,
       "tag": "0018_growth_classes_campaign_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796604480716,
+      "tag": "0019_prestige_and_retire_shadows",
+      "breakpoints": true
     }
   ]
 }

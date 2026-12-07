@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useCharacterUpdate } from "@/hooks/use-character-update";
-import { fitsCampaign } from "@/lib/games";
+import { fitsCampaign, gameOf } from "@/lib/games";
 import { useGameTheme } from "@/hooks/use-game-theme";
 import { useSystems } from "@/hooks/use-systems";
 import { useCharacterRealtime } from "@/hooks/use-realtime";
@@ -54,7 +54,7 @@ function CharacterPage() {
   const save = useCharacterUpdate(character);
   useCharacterRealtime(id);
   const systems = useSystems();
-  useGameTheme(systems?.find((s) => s.id === character.system_id)?.theme);
+  useGameTheme(gameOf(character.system_id, systems).theme);
 
   const isOwner = character.owner_id === user.id;
   const campaign = campaigns.data?.find((c) => c.id === character.campaign_id);
@@ -100,7 +100,7 @@ function CharacterPage() {
             <div className="space-y-3">
               <p className="text-sm text-muted-foreground">
                 Enter a campaign of this character's game that you have joined. From then on its Dungeon Master sets this character's statistics,
-                realm, mastery and currency.
+                rank, Prestige and money.
               </p>
               <div className="flex flex-wrap gap-2">
                 {joinable.map((c) => (

@@ -127,7 +127,7 @@ export function ActivityPanel({ campaignId }: { campaignId: string }) {
   const activity = useQuery(activityQuery(campaignId));
   return (
     <Panel title="What players have added" hanzi="錄">
-      <p className="mb-3 text-xs text-muted-foreground">Every item, technique, shadow, bond or faction a player adds shows up here and pops up on your screen, along with their dice rolls.</p>
+      <p className="mb-3 text-xs text-muted-foreground">Every item, technique, mastery, bond or faction a player adds shows up here and pops up on your screen, along with their dice rolls.</p>
       {activity.data?.length === 0 ? <EmptyNote>Nothing yet.</EmptyNote> : null}
       <ul className="space-y-1.5 text-sm">
         {(activity.data ?? []).map((a) => (

@@ -54,3 +54,9 @@
 - [x] Training: mastery by practice and intent, EXP, gained armor/weapon/tool/language training, ideals
 - [x] Delete a campaign and notify everyone in it — notice delivery to another player waits on a second account to check
 - [x] Home screen covers everything; Help page
+- [x] Remove the shadow army from every game (confirmed by the owner)
+- [x] Level up with a growing EXP requirement; Murim cultivation through 12 realms × Early/Middle/Late/Peak, each harder
+- [x] Mastery slows down at every 25% reached
+- [x] Prestige stat on every character
+- [x] Check nothing from one game shows in another
+- [x] Give the owner a bullet list of everything added and where
