@@ -232,6 +232,13 @@
       "when": 1796610722542,
       "tag": "0032_progress_claims_and_combat_standards",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796826914085,
+      "tag": "0033_expand_campaign_map_dimensions",
+      "breakpoints": true
     }
   ]
 }
